@@ -41,8 +41,9 @@
   // cannot reach it, or exceeds it, contradictory.
   const RED_ITEMS_PER_CARD = null;
 
-  // The second goal and the achievement: finish a card in this many embers or fewer.
-  const EMBER_LIMIT = 10;
+  // The second goal: finish a card in this many openings or fewer. The 2026 challenge
+  // counts opened cells, not embers, so the limit is the same in Turbovik.
+  const OPENING_LIMIT = 10;
 
   const ITEM_COMMON = ITEMS.indexOf('common');
   const ITEM_RED = ITEMS.indexOf('red');
@@ -316,7 +317,7 @@
       if (!hist[d]) continue;
       n += hist[d];
       sum += hist[d] * d;
-      if (spent + d <= EMBER_LIMIT) inLimit += hist[d];
+      if (spent + d <= OPENING_LIMIT) inLimit += hist[d];
       worst = d;
     }
     return { n, mean: n ? sum / n : 0, inLimit: n ? inLimit / n : 0, worst };
@@ -527,15 +528,18 @@
       for (let m = wrong; m; m &= m - 1) blame[lowBit(m)]++;
     }
     if (fewest === 0) {
-      // Cases are fine, so the red items are not. Try every other value for every cell.
+      // Cases are fine, so a red clue is wrong. Try every other value that says the same
+      // about cases; the case odds stay as they are, so only the red items need a check.
       total = 0;
       for (let c = 0; c < CELLS; c++) {
         if (!cells[c]) continue;
         const trial = Array.from(cells);
         for (let code = 1; code <= CODES; code++) {
-          if (code === cells[c]) continue;
+          const sameCase = (itemOf(code) === ITEM_CASE) === (itemOf(cells[c]) === ITEM_CASE);
+          const sameGlow = (borderOf(code) === BORDER_OF_CASE) === (borderOf(cells[c]) === BORDER_OF_CASE);
+          if (code === cells[c] || !sameCase || !sameGlow) continue;
           trial[c] = code;
-          if (analyze(trial, redItems).status !== 'conflict') blame[c]++;
+          if (redPlacements(readCells(trial), redItems) > 0) blame[c]++;
         }
         total = Math.max(total, blame[c]);
       }
@@ -559,7 +563,7 @@
   }
 
   const api = {
-    ROWS, COLS, CELLS, CASES, ITEMS, BORDERS, BORDER_PRIORITY, RED_ITEMS_PER_CARD, EMBER_LIMIT, CODES, GOALS,
+    ROWS, COLS, CELLS, CASES, ITEMS, BORDERS, BORDER_PRIORITY, RED_ITEMS_PER_CARD, OPENING_LIMIT, CODES, GOALS,
     ITEM_COMMON, ITEM_RED, ITEM_CASE, BORDER_OF_CASE, BORDER_OF_RED, BORDER_OF_NONE,
     LAYOUTS, GLOW, NEIGHBOURS, SYMMETRIES,
     codeOf, itemOf, borderOf, popcount, lowBit, neighboursOf,

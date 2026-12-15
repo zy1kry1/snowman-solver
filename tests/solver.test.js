@@ -265,16 +265,18 @@ test('the search never recommends a cell whose outcome is already known', () => 
   }
 });
 
-test('opening books decode and beat the original solver over all layouts', () => {
-  for (const goal of S.GOALS) {
-    const book = S.decodeBook(Book[goal]());
-    const position = S.analyze(new Array(S.CELLS).fill(0));
-    const search = S.startSearch(position, goal, 0, book);
-    assert.equal(search.best.source, 'book');
-    assert.equal(search.best.n, 27405);
-    assert.ok(search.best.mean < 11.15, `${goal} mean ${search.best.mean}`);
-    assert.ok(search.best.inLimit > 0.34, `${goal} ≤10 ${search.best.inLimit}`);
+test('each opening book beats the original solver at its own goal', () => {
+  const start = (goal) => S.startSearch(S.analyze(new Array(S.CELLS).fill(0)), goal, 0, S.decodeBook(Book[goal]())).best;
+  const mean = start('mean');
+  const limit = start('limit');
+  for (const best of [mean, limit]) {
+    assert.equal(best.source, 'book');
+    assert.equal(best.n, 27405);
   }
+  // The original solver: 11.389 openings on average, 32.3% of cards within 10.
+  assert.ok(mean.mean < 11.09, `mean ${mean.mean}`);
+  assert.ok(limit.inLimit > 0.38, `within 10: ${limit.inLimit}`);
+  assert.ok(limit.inLimit > mean.inLimit && mean.mean < limit.mean, 'the two goals differ');
 });
 
 test('a book that does not fit the rules is refused', () => {
