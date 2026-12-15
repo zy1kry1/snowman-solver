@@ -129,6 +129,7 @@ npm run benchmark
 
 ## Авторы
 
+- Разработчики, ники в игре: **KombiKorn** и **Shcody**.
 - Идея и логика исходного решателя: [GloomyFolken/SnowmanSolver](https://github.com/GloomyFolken/SnowmanSolver).
 - Версия, из которой вырос этот проект: [witchofthefantom](https://github.com/witchofthefantom/-Snowman-Solver-Stalcraft-X).
 
