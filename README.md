@@ -132,4 +132,12 @@ npm run benchmark
 - Идея и логика исходного решателя: [GloomyFolken/SnowmanSolver](https://github.com/GloomyFolken/SnowmanSolver).
 - Версия, из которой вырос этот проект: [witchofthefantom](https://github.com/witchofthefantom/-Snowman-Solver-Stalcraft-X).
 
+Нужен скрипт для вашего приложения? Обращайтесь в Discord: **magamoskovskyi**
+
+## Права
+
+© 2026 zy1kry1. Копировать, изменять и выкладывать код и страницу без разрешения нельзя.
+Пользоваться страницей можно свободно. Части, взятые у GloomyFolken и witchofthefantom,
+принадлежат их авторам. Подробнее в [LICENSE](LICENSE).
+
 ![RezeMove](https://github.com/user-attachments/assets/457b516e-093a-409a-ab84-1fd17f8f9084)

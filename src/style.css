@@ -648,6 +648,8 @@ dialog.import::backdrop { background: rgba(5, 10, 14, 0.7); }
 /* --- Footer --------------------------------------------------------------- */
 
 .foot { color: var(--text-dim); font-size: 12px; padding-top: 8px; }
+.foot .contact { color: var(--text); font-size: 14px; }
+.foot .contact b { user-select: all; } /* one click selects the whole name */
 .foot p { margin: 2px 0; }
 .foot a { color: inherit; }
 
