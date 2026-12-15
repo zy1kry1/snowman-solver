@@ -9,7 +9,7 @@ const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, 'src', name), 'utf8').replace(/\r\n/g, '\n');
 
 function build() {
-  return read('index.html').replace(/\/\*\{\{([\w.]+)\}\}\*\//g, (_, name) => {
+  return read('index.html').replace(/\/\*\{\{([^}]+)\}\}\*\//g, (_, name) => {
     const text = read(name);
     if (/<\/(script|style)/i.test(text)) throw new Error(`${name} would close its own tag`);
     return `\n${text.trimEnd()}\n`;

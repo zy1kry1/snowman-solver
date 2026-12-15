@@ -35,6 +35,8 @@
     </div>
   </header>
 
+  <div class="live-bar" id="live-bar" hidden></div>
+
   <p class="hint" id="hint" aria-live="polite"></p>
 
   <section class="board-wrap" aria-label="Карта">
@@ -79,6 +81,7 @@
     </div>
     <div class="row-buttons">
       <button type="button" id="import-open">Снимок экрана (бета)</button>
+      <button type="button" id="live-open">Следить за экраном (опыт)</button>
     </div>
     <p class="dim">Вставьте снимок экрана через Ctrl+V или перетащите его на страницу. Снимок обрабатывается в браузере и никуда не отправляется.</p>
     </section>
@@ -126,12 +129,15 @@
 
 <div class="drop-cover" id="drop-cover" hidden>Отпустите снимок, чтобы распознать карту</div>
 <dialog class="import" id="import" aria-labelledby="import-title"></dialog>
+<dialog class="import narrow" id="live-dialog" aria-labelledby="live-title"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script id="solver-src">/*{{solver.js}}*/</script>
 <script id="book-src">/*{{book.js}}*/</script>
 <script id="worker-src" type="text/plain">/*{{worker.js}}*/</script>
-<script>/*{{import.js}}*/</script>
+<script id="import-src">/*{{import.js}}*/</script>
+<script id="live-src">/*{{live.js}}*/</script>
+<script id="live-worker-src" type="text/plain">/*{{live-worker.js}}*/</script>
 <script>/*{{ui.js}}*/</script>
 </body>
 </html>

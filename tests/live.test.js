@@ -1,0 +1,154 @@
+'use strict';
+// Screen watching: from readings over time to changes of the card. Drawn boards and made-up
+// readings, so this checks the logic, not the accuracy on the real game.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('../src/solver.js');
+const L = require('../src/live.js');
+const CARDS = require('./cards.json');
+const { drawBoard } = require('./draw-board.js');
+
+const EMPTY = new Array(S.CELLS).fill(0);
+const COMMON = S.codeOf(S.ITEM_COMMON, S.BORDER_OF_NONE);
+const RED = S.codeOf(S.ITEM_RED, S.BORDER_OF_NONE);
+const CASE = S.codeOf(S.ITEM_CASE, S.BORDER_OF_NONE);
+
+const withCells = (changes, from = EMPTY) => from.map((code, i) => (i in changes ? changes[i] : code));
+const reading = (cells, unsure = []) => ({
+  cells,
+  sure: cells.map((_, i) => (unsure.includes(i) ? 0.1 : 1)),
+  stateSure: new Array(S.CELLS).fill(1),
+  clear: S.CELLS,
+});
+
+/** A page without a page: applies what the session says. */
+function watch(cells = EMPTY) {
+  const session = L.createSession();
+  const page = {
+    cells, kinds: [], last: null, session,
+    show(what, times = 1) {
+      for (let k = 0; k < times; k++) {
+        page.last = session.observe(what, page.cells);
+        page.kinds.push(page.last.kind);
+        if (page.last.cells) page.cells = page.last.cells;
+      }
+      return page;
+    },
+    enter(changes) {
+      const next = withCells(changes, page.cells);
+      session.playerChanged(page.cells, next);
+      page.cells = next;
+      return page;
+    },
+  };
+  return page;
+}
+
+test('a cell counts after two equal readings, not after one', () => {
+  const page = watch().show(reading(EMPTY), 3).show(reading(withCells({ 7: COMMON })));
+  assert.equal(page.cells[7], 0);
+  page.show(reading(withCells({ 7: COMMON })));
+  assert.equal(page.cells[7], COMMON);
+});
+
+test('a flicker during the opening animation is ignored', () => {
+  const page = watch().show(reading(EMPTY), 3).show(reading(withCells({ 7: RED }))).show(reading(withCells({ 7: COMMON })), 2);
+  assert.equal(page.cells[7], COMMON);
+  assert.equal(page.kinds.filter((k) => k === 'update').length, 1);
+});
+
+test('a covered or missing board changes nothing', () => {
+  const card = withCells({ 3: COMMON, 9: CASE });
+  const covered = { ...reading(EMPTY), clear: 20 };
+  const page = watch(card).show(reading(card), 3).show(null, 10).show(covered, 10);
+  assert.deepEqual(page.cells, card);
+  assert.equal(page.last.kind, 'hidden');
+});
+
+test('an unclear cell is asked about, and the answer stays', () => {
+  const screen = reading(withCells({ 7: RED }), [7]);
+  const page = watch().show(reading(EMPTY), 3).show(screen, 5);
+  assert.equal(page.cells[7], 0);
+  assert.deepEqual(page.last.doubts, [7]);
+  page.enter({ 7: CASE }).show(screen, 10);
+  assert.equal(page.cells[7], CASE);
+  assert.deepEqual(page.last.doubts, []);
+});
+
+test("the player's correction wins over the screen", () => {
+  const screen = reading(withCells({ 7: RED }));
+  const page = watch().show(screen, 3).enter({ 7: COMMON }).show(screen, 20);
+  assert.equal(page.cells[7], COMMON);
+});
+
+test('the next card starts a fresh one only when the old cells are closed again', () => {
+  const card = withCells({ 3: COMMON, 9: CASE, 20: RED });
+  const page = watch().show(reading(card), 3);
+  page.show(reading(EMPTY), 2);
+  assert.deepEqual(page.cells, card);
+  page.show(reading(EMPTY));
+  assert.equal(page.last.kind, 'fresh');
+  assert.deepEqual(page.cells, EMPTY);
+  assert.equal(page.kinds.filter((k) => k === 'fresh').length, 1);
+});
+
+test('a card left over from before gives way to what is on the screen', () => {
+  const page = watch(withCells({ 0: COMMON, 1: RED, 2: CASE })).show(reading(withCells({ 2: CASE, 14: COMMON })), 3);
+  assert.equal(page.last.kind, 'fresh');
+  assert.deepEqual(page.cells, withCells({ 2: CASE, 14: COMMON }));
+});
+
+test('a cell entered ahead of the screen does not start a new card', () => {
+  const page = watch().show(reading(EMPTY), 3).enter({ 7: COMMON }).show(reading(EMPTY), 20);
+  assert.equal(page.cells[7], COMMON);
+  assert.ok(!page.kinds.includes('fresh'));
+});
+
+test('after a finished card the reader waits until it leaves the screen', () => {
+  const card = CARDS.full[1];
+  const letters = 'gRO';
+  const code = (i) => S.codeOf(letters.indexOf(card.items[Math.floor(i / S.COLS)][i % S.COLS]), letters.indexOf(card.borders[Math.floor(i / S.COLS)][i % S.COLS]));
+  const all = EMPTY.map((_, i) => code(i));
+  assert.equal(S.analyze(all).status, 'done');
+  const page = watch().show(reading(all), 3);
+  page.session.playerLeft(page.cells, true);
+  page.cells = EMPTY;
+  page.show(reading(all), 20);
+  assert.deepEqual(page.cells, EMPTY);
+  page.show(reading(EMPTY), 3).show(reading(withCells({ 5: all[5] })), 2);
+  assert.deepEqual(page.cells, withCells({ 5: all[5] }));
+});
+
+test('paid openings are counted through the reveal of a finished card', () => {
+  const paid = L.paidOpenings;
+  assert.equal(paid({ before: 9, found: 3, waiting: 0, after: 10, revealed: false }), null);
+  assert.equal(paid({ before: 9, found: 3, waiting: 0, after: 11, revealed: false }), null);
+  assert.equal(paid({ before: 9, found: 3, waiting: 0, after: 30, revealed: true }), 10);
+  assert.equal(paid({ before: 9, found: 3, waiting: 1, after: 29, revealed: true }), 11);
+  assert.ok(Number.isNaN(paid({ before: 0, found: 0, waiting: 0, after: 30, revealed: true })));
+});
+
+const BOARD = { width: 1280, height: 720, x0: 330, y0: 90, pitch: 100, card: CARDS.full[2], closedLook: 'blue' };
+
+test('the reader follows a board that moves and never takes the move for a new card', () => {
+  const read = L.createReader();
+  const isOpen = (i) => i % 4 === 0;
+  const { image, expected } = drawBoard({ ...BOARD, isOpen });
+  assert.deepEqual(read(image, 0).cells, expected);
+  for (const [dx, dy] of [[4, 4], [60, 30]]) {
+    const moved = drawBoard({ ...BOARD, x0: BOARD.x0 + dx, y0: BOARD.y0 + dy, isOpen });
+    const found = read(moved.image, 10000 + dx * 1000);
+    assert.deepEqual(found && found.cells, expected);
+  }
+});
+
+test('the reader sees no board where there is none', () => {
+  const read = L.createReader();
+  const data = new Uint8ClampedArray(1280 * 720 * 4);
+  let seed = 1;
+  for (let i = 0; i < data.length; i++) data[i] = (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 16;
+  assert.equal(read({ width: 1280, height: 720, data }, 0), null);
+  assert.ok(L.isBlack({ data: new Uint8ClampedArray(4000000) }));
+  assert.ok(!L.isBlack({ data }));
+});

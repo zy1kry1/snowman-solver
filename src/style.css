@@ -188,6 +188,44 @@ button { cursor: pointer; }
   .tool .label { display: inline; }
 }
 
+/* --- Screen watching -------------------------------------------------------- */
+
+.live-bar {
+  grid-area: live;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius);
+  background: var(--screen);
+  font-size: 14px;
+}
+.live-bar[hidden] { display: none; }
+.live-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-bar button { flex: none; border: 1px solid var(--cell-edge); border-radius: 5px; background: var(--cell); padding: 2px 8px; }
+.live-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text-dim); }
+.live-bar[data-tone='seen'] .live-dot { background: var(--ice); border-color: var(--ice); }
+.live-bar[data-tone='lost'] .live-dot { background: var(--warn); border-color: var(--warn); }
+
+html.live .pda {
+  --cell-size: min(calc((100vw - 54px) / 6), calc((100dvh - 386px) / 5), 74px);
+  grid-template-areas: 'bar' 'live' 'hint' 'board' 'pad' 'stats' 'side' 'foot';
+}
+
+/* The always-on-top window shows the hint and the board, nothing else. */
+.small-view {
+  --cell-size: min(calc((100vw - 36px) / 6), calc((100dvh - 92px) / 5));
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.small-view .hint, .small-status { align-self: stretch; flex: none; }
+.small-view .hint { height: 48px; font-size: 14px; line-height: 1.25; }
+.small-status { margin: 0; font-size: 12px; color: var(--text-dim); }
+
 /* --- Hint line ------------------------------------------------------------ */
 
 .hint {
@@ -343,7 +381,7 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 
-.cell.suspect::before {
+.cell.suspect::before, .cell.doubt::before {
   content: '!';
   position: absolute;
   top: -7px;
@@ -359,6 +397,10 @@ button { cursor: pointer; }
   text-align: center;
   z-index: 2;
 }
+
+/* Opened on the screen, but the reader could not name it. */
+.cell.doubt::before { content: '?'; }
+.cell.doubt .frame rect { stroke: var(--warn); }
 
 /* --- Outcome pad: rows are items, columns are borders ---------------------- */
 
@@ -495,6 +537,18 @@ button { cursor: pointer; }
       'side side'
       'foot foot';
   }
+  html.live .pda {
+    --cell-size: min(calc((100dvh - 234px) / 5), 96px);
+    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas:
+      'bar bar'
+      'live live'
+      'hint hint'
+      'board pad'
+      'board stats'
+      'side side'
+      'foot foot';
+  }
   .tool.menu-toggle { display: none; }
   .side, .side[hidden] { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 6px 28px; }
   .hint { height: 48px; font-size: 18px; }
@@ -552,6 +606,8 @@ dialog.import {
   background: var(--screen);
   color: var(--text);
 }
+dialog.narrow { width: min(520px, calc(100vw - 16px)); }
+dialog.import p { margin: 8px 0; }
 dialog.import::backdrop { background: rgba(5, 10, 14, 0.7); }
 .import-body { display: grid; gap: 12px; }
 @media (min-width: 760px) { .import-body { grid-template-columns: 3fr 2fr; } }

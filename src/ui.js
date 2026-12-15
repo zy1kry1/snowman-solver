@@ -63,7 +63,7 @@
   }
 
   function load() {
-    const clean = { card: newCard('normal'), undo: [], history: [], settings: { goal: 'mean', theme: 'auto', redItems: null } };
+    const clean = { card: newCard('normal'), undo: [], history: [], settings: { goal: 'mean', theme: 'auto', redItems: null, liveAccepted: false } };
     try {
       const saved = JSON.parse(localStorage.getItem(STORE));
       if (!saved || !validCells(saved.card && saved.card.cells)) return clean;
@@ -105,6 +105,8 @@
   let touched = false;
   let shownAt = 0;
   let suspects = [];
+  let doubts = []; // opened on the screen, but the screen reader could not name them
+  let live = null;
   let request = 0;
 
   // --- Background search -------------------------------------------------------
@@ -166,6 +168,8 @@
         if (suspects.length && !suspects.some((s) => s.cell === selected)) selected = suspects[0].cell;
       }
     }
+    doubts = doubts.filter((cell) => !card.cells[cell]);
+    if (doubts.length) selected = doubts[0];
     remember(openings);
     save();
     render();
@@ -210,28 +214,40 @@
 
   function report(code) {
     if (selected < 0 || state.card.cells[selected] === code) return;
+    const before = state.card.cells.slice();
     pushUndo();
     state.card.cells[selected] = code;
+    if (live) live.playerChanged(before, state.card.cells);
     think();
   }
 
   function clearCell() {
     if (selected < 0 || !state.card.cells[selected]) return;
     const cell = selected;
+    const before = state.card.cells.slice();
     pushUndo();
     state.card.cells[cell] = 0;
+    if (live) live.playerChanged(before, state.card.cells);
     think();
     select(cell);
   }
 
   function undo() {
     if (!state.undo.length) return;
+    const left = state.card;
     state.card = state.undo.pop();
+    if (live && left.id === state.card.id) live.playerChanged(left.cells, state.card.cells);
+    else if (live) live.playerReturned();
     hideToast();
     think();
   }
 
   function freshCard(cells) {
+    if (live) live.playerLeft(state.card.cells, position.status === 'done');
+    startCard(cells);
+  }
+
+  function startCard(cells) {
     const started = state.card.cells.some(Boolean);
     const unfinished = started && position.status !== 'done';
     if (started) pushUndo();
@@ -244,6 +260,30 @@
     }
     think();
     if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', undo);
+  }
+
+  /** The screen reader saw newly opened cells. revealed: the game shows the whole card. */
+  function updateFromScreen(cells, revealed) {
+    const { card } = state;
+    const before = { before: S.popcount(position.info.opened), found: position.found, waiting: doubts.length };
+    const wasDone = position.status === 'done';
+    pushUndo();
+    card.cells = cells;
+    const next = S.analyze(cells, state.settings.redItems);
+    if (!wasDone && next.status === 'done') {
+      const paid = window.SnowLive.paidOpenings({ ...before, after: S.popcount(next.info.opened), revealed });
+      if (Number.isNaN(paid)) card.countUnknown = true;
+      else card.closedAt = paid;
+    }
+    think();
+  }
+
+  function setDoubts(list) {
+    if (list.join() === doubts.join()) return;
+    const added = list.some((cell) => !doubts.includes(cell));
+    doubts = list;
+    if (added) selected = doubts[0];
+    render();
   }
 
   function select(cell) {
@@ -328,7 +368,7 @@
         html = `${FRAME_INSET}<span class="pct">${shown}<small>%</small></span><span class="meter"><i></i></span>`;
         label += `закрыта, шанс кейса ${percent(chance)}`;
       }
-      if (i === recommended) {
+      if (i === recommended && !doubts.length) {
         classes.push('rec');
         label += ', рекомендуется открыть';
       }
@@ -339,6 +379,10 @@
       classes.push('suspect');
       label += ', возможно введено неверно';
     }
+    if (doubts.includes(i)) {
+      classes.push('doubt');
+      label += ', на экране открыта, но не прочиталась';
+    }
     const wasRec = node.classList.contains('rec');
     const className = classes.join(' ');
     if (node.dataset.html !== html) {
@@ -348,7 +392,7 @@
     if (node.dataset.base !== className) {
       node.className = className;
       node.dataset.base = className;
-      if (!wasRec && i === recommended) node.classList.add('ignite');
+      if (!wasRec && classes.includes('rec')) node.classList.add('ignite');
     }
     node.style.setProperty('--p', chance);
     node.setAttribute('aria-label', label);
@@ -384,6 +428,9 @@
       const list = suspects.map((s) => place(s.cell)).join(', ');
       return ['warn', `<span>Такой карты не бывает. ${list ? `Проверьте ${suspects.length > 1 ? 'клетки' : 'клетку'} <b>${list}</b>` : 'Проверьте открытые клетки'} или отмените последний ввод.</span>`];
     }
+    if (doubts.length) {
+      return ['warn', `<span>Не разобрал ${doubts.length > 1 ? 'клетки' : 'клетку'} <b>${doubts.map(place).join(', ')}</b>. Нажмите, что открылось в ${place(doubts.includes(selected) ? selected : doubts[0])}.</span>`];
+    }
     if (selected !== recommended && selected >= 0) {
       const back = `Совет: ${place(recommended)}.`;
       if (cells[selected]) return ['plain', `<span>Выбрана открытая клетка ${place(selected)}: нажмите, что в ней на самом деле. ${back}</span>`];
@@ -418,7 +465,7 @@
 
     const { card } = state;
     const cost = MODES[card.mode].cost;
-    const openings = card.closedAt !== null ? card.closedAt : S.popcount(position.info.opened);
+    const openings = card.closedAt !== null ? card.closedAt : S.popcount(position.info.opened) + doubts.length;
     $('s-found').textContent = `${position.found} из ${S.CASES}`;
     $('s-found').classList.toggle('warm', position.found > 0);
     const counted = position.status !== 'done' || !card.countUnknown;
@@ -430,6 +477,7 @@
     $('clear').disabled = selected < 0 || !card.cells[selected];
     for (const button of $('modes').children) button.setAttribute('aria-checked', String(button.dataset.mode === card.mode));
     renderHistory();
+    if (live) live.mirror();
   }
 
   let historyDrawn = '';
@@ -617,6 +665,25 @@
       cellHtml: (code) => (code ? FRAME + glyph(S.itemOf(code)) : FRAME_INSET),
       cellClass: (code) => (code ? `cell open i-${ITEM_CSS[S.itemOf(code)]} b-${BORDER_CSS[S.borderOf(code)]}` : 'cell closed'),
       accept: (cells) => freshCard(cells),
+    });
+  }
+
+  if (window.SnowLive) {
+    const source = (id) => $(id).textContent;
+    live = window.SnowLive.connect({
+      toast,
+      openButton: $('live-open'),
+      dialog: $('live-dialog'),
+      bar: $('live-bar'),
+      hint: $('hint'),
+      board,
+      workerSource: () => ['solver-src', 'import-src', 'live-src', 'live-worker-src'].map(source).join('\n;\n'),
+      accepted: () => state.settings.liveAccepted,
+      accept: () => { state.settings.liveAccepted = true; save(); },
+      cells: () => state.card.cells,
+      update: updateFromScreen,
+      fresh: startCard,
+      setDoubts,
     });
   }
 

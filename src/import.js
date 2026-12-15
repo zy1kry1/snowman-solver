@@ -19,6 +19,13 @@
   // 2026 screenshots score 32 to 66; pictures without a 2026 board stayed below 34 and
   // read as nonsense. Below this the player places the corners by hand.
   const BOARD_SCORE = 25;
+  // From here on it is worth checking the places next to the best one, see settle().
+  const LIKELY_SCORE = 35;
+  // How alike the four sides of a cell's frame have to be, see ring().
+  const EVEN_FROM = 0.1;
+  const EVEN_FULL = 0.4;
+  // Steps to each side and their size in pitches: first up to 8% away, then finer.
+  const SETTLE_PASSES = [[4, 0.02], [1, 0.01]];
   // Reading was reliable from about 60 px per cell; smaller pictures get a warning.
   const SMALL_CELL = 60;
 
@@ -157,9 +164,36 @@
 
     // Fine search on the full picture around the rough answer.
     const fine = refine(image, best.x0 * scale, best.y0 * scale, best.pitch * scale, scale);
-    const x1 = fine.x0 + fine.pitch * (5 + CELL_TO_PITCH);
-    const y1 = fine.y0 + fine.pitch * (4 + CELL_TO_PITCH);
-    return { corners: [[fine.x0, fine.y0], [x1, fine.y0], [x1, y1], [fine.x0, y1]], score: best.score };
+    return { corners: best.score < LIKELY_SCORE ? cornersOf(fine) : settle(image, fine), score: best.score };
+  }
+
+  function cornersOf({ x0, y0, pitch }) {
+    const x1 = x0 + pitch * (5 + CELL_TO_PITCH);
+    const y1 = y0 + pitch * (4 + CELL_TO_PITCH);
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  }
+
+  /**
+   * Closed cells have a second frame inside, and the strongest lines may be a mix of the two,
+   * a few percent away from the board. If the cells do not read clearly, try the places
+   * around and keep the one where most of them do.
+   */
+  function settle(image, { x0, y0, pitch }) {
+    const clarity = (corners) => readBoard(image, corners).stateSure.reduce((sum, s) => sum + s, 0);
+    let corners = cornersOf({ x0, y0, pitch });
+    let most = clarity(corners);
+    if (most > S.CELLS - 1) return corners;
+    for (const [steps, size] of SETTLE_PASSES) {
+      const [[left, top]] = corners;
+      for (let dy = -steps; dy <= steps; dy++) {
+        for (let dx = -steps; dx <= steps; dx++) {
+          const near = cornersOf({ x0: left + dx * size * pitch, y0: top + dy * size * pitch, pitch });
+          const value = clarity(near);
+          if (value > most) [most, corners] = [value, near];
+        }
+      }
+    }
+    return corners;
   }
 
   /** Nudge the grid so that its lines sit on the strongest edges of the full-size picture. */
@@ -241,7 +275,10 @@
   };
 
   /**
-   * Returns { cells, sure }: solver codes (0 = closed) and a confidence 0..1 per cell.
+   * Returns solver codes (0 = closed) and confidences 0..1 per cell: sure covers the whole
+   * code, stateSure only whether the cell is opened or closed. A real board has a high
+   * stateSure everywhere; with the grid a few percent off, or on another picture, it is
+   * near 0 almost everywhere.
    */
   function readBoard(image, corners) {
     const { data, width, height } = image;
@@ -271,6 +308,7 @@
       for (let d = from; d <= to + 1e-9; d += Math.max(0.004, 0.8 / pixelsPerCell)) depths.push(d);
       const points = [];
       const ranges = [];
+      const sides = [];
       for (let side = 0; side < 4; side++) {
         const lights = [];
         for (let k = 0; k < steps; k++) {
@@ -284,15 +322,19 @@
           points.push(top);
           lights.push(light(top));
         }
+        const own = [];
         for (let k = 0; k + window <= steps; k += window >> 1) {
           const part = lights.slice(k, k + window);
-          ranges.push(Math.max(...part) - Math.min(...part));
+          own.push(Math.max(...part) - Math.min(...part));
         }
+        ranges.push(...own);
+        sides.push(median(own));
       }
       const limit = quantile(points.map(light), 0.65);
       const bright = points.filter((c) => light(c) >= limit);
       const colour = [0, 1, 2].map((j) => median(bright.map((c) => c[j])));
-      return { contrast: median(ranges) / 3, colour };
+      // Dashes on all four sides give about 1, a frame that is only half on its place about 0.
+      return { contrast: median(ranges) / 3, colour, evenness: Math.min(...sides) / (Math.max(...sides) + 1) };
     };
 
     /** Item background: patches near three corners; the fourth holds the amount badge. */
@@ -306,6 +348,7 @@
 
     const cells = [];
     const sure = [];
+    const stateSure = [];
     for (let row = 0; row < S.ROWS; row++) {
       for (let col = 0; col < S.COLS; col++) {
         const outer = ring(col, row, -0.008, 0.022);
@@ -318,8 +361,10 @@
         if (openness < 0 || blue) {
           cells.push(0);
           sure.push(blue ? 1 : margin(-openness, 0, 0.3));
+          stateSure.push(Math.min(margin(-openness, 0, 0.3), margin(inner.evenness, EVEN_FROM, EVEN_FULL)));
           continue;
         }
+        stateSure.push(Math.min(margin(openness, 0, 0.3), margin(outer.evenness, EVEN_FROM, EVEN_FULL)));
         const item = nameColour(back, 0.27, 12);
         // In a small or compressed picture the thin dashes blend with the cell behind them.
         // Taking the cell colour away leaves the hue of the dashes.
@@ -331,7 +376,7 @@
         sure.push(Math.min(margin(openness, 0, 0.3), border.sure, item.sure));
       }
     }
-    return { cells, sure };
+    return { cells, sure, stateSure };
   }
 
   // --- The dialog --------------------------------------------------------------------
