@@ -1,0 +1,140 @@
+{
+ "about": "Real cards. O = case (gold background), R = red item, g = common item, '.' = not opened. Borders use the same letters.",
+ "full": [
+  {
+   "id": "player-2026",
+   "mode": "unknown",
+   "source": "the maintainer's own screenshot, received 2026-12-15",
+   "items": [
+    "ggggOO",
+    "RgggOg",
+    "RROggg",
+    "ggggRg",
+    "ggRggg"
+   ],
+   "borders": [
+    "RggOOO",
+    "RROOOO",
+    "ROROOg",
+    "RRORgR",
+    "gRgRRg"
+   ]
+  },
+  {
+   "id": "patchnote-2026",
+   "mode": "normal",
+   "source": "https://forum-cdn.exbo.net//2026-12-08/1796760043-6681-image.png",
+   "items": [
+    "gggRgg",
+    "gRgggR",
+    "gOOgRg",
+    "RORggg",
+    "gggORg"
+   ],
+   "borders": [
+    "gRRgRR",
+    "ROORRg",
+    "OOOOgR",
+    "OOOORg",
+    "ROOROR"
+   ]
+  },
+  {
+   "id": "testserver-2026",
+   "mode": "normal",
+   "source": "https://forum-cdn.exbo.net//2026-12-05/1796480383-938835-image.png",
+   "items": [
+    "RgRggR",
+    "gggOgR",
+    "gOgRgg",
+    "RgggRO",
+    "gggOgg"
+   ],
+   "borders": [
+    "gRgORR",
+    "ROOROR",
+    "OgOORO",
+    "gOgOOR",
+    "RgOgOO"
+   ]
+  },
+  {
+   "id": "steamguide-2025",
+   "mode": "normal",
+   "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3629609333",
+   "items": [
+    "RRgggR",
+    "ggggOg",
+    "gRgRgg",
+    "OgggRg",
+    "gOgROg"
+   ],
+   "borders": [
+    "RRRgOg",
+    "RRgOgO",
+    "OgRgOg",
+    "gOgROR",
+    "OgOORO"
+   ]
+  },
+  {
+   "id": "forum151349-2025",
+   "mode": "turbovik",
+   "source": "https://forum-cdn.exbo.net//2025-01-13/1736751062-521058-image-2.png",
+   "items": [
+    "RggROR",
+    "ggggOg",
+    "gggOgO",
+    "ggRggg",
+    "Rggggg"
+   ],
+   "borders": [
+    "gRROOO",
+    "RggOOO",
+    "ggOgOg",
+    "RRgOgO",
+    "gRRggg"
+   ]
+  },
+  {
+   "id": "forum151346-2025",
+   "mode": "turbovik",
+   "source": "https://forum-cdn.exbo.net//2025-01-13/1736742212-153164-image-13.png",
+   "items": [
+    "gRRggO",
+    "ggOggR",
+    "Oggggg",
+    "ggRggg",
+    "RROggg"
+   ],
+   "borders": [
+    "RROROR",
+    "OORORO",
+    "gOOggR",
+    "ORORgg",
+    "ROROgg"
+   ]
+  }
+ ],
+ "partial": [
+  {
+   "id": "player-2026-turbovik-partial",
+   "mode": "turbovik",
+   "source": "the maintainer's own screenshot, received 2026-12-15",
+   "items": [
+    "..g..g",
+    "gg..g.",
+    ".....O",
+    "gO.g.O",
+    "....R."
+   ],
+   "borders": [
+    "..g..R",
+    "Og..R.",
+    ".....O",
+    "Og.g.O",
+    "....g."
+   ]
+  }
+ ]
+}
