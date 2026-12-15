@@ -14,6 +14,7 @@
   --ember: #ff8a30;
   --ember-core: #ffd08a;
   --ember-deep: #a63c0c;
+  --ember-text: #ff8a30;
   --ember-ink: #2a1206;
   --rare-bg: #5b2029;
   --rare: #e0566a;
@@ -41,6 +42,7 @@ html[data-theme='light'] {
   --ember: #e8701a;
   --ember-core: #ffc477;
   --ember-deep: #9a3a08;
+  --ember-text: #a8430a;
   --ember-ink: #2a1206;
   --rare-bg: #f1c3ca;
   --rare: #a8253a;
@@ -67,6 +69,7 @@ html[data-theme='light'] {
     --ember: #e8701a;
     --ember-core: #ffc477;
     --ember-deep: #9a3a08;
+    --ember-text: #a8430a;
     --rare-bg: #f1c3ca;
     --rare: #a8253a;
     --dash-gray: #6d7c84;
@@ -189,7 +192,7 @@ button { cursor: pointer; }
 
 .hint {
   margin: 0;
-  min-height: 2.7em;
+  height: calc(2.7em + 12px);
   padding: 6px 10px;
   border-left: 3px solid var(--screen-edge);
   background: var(--screen);
@@ -199,10 +202,19 @@ button { cursor: pointer; }
 }
 
 .hint b { font-weight: 600; color: var(--text); }
-.hint .warm { color: var(--ember); font-weight: 600; }
+.hint .warm { color: var(--ember-text); font-weight: 600; }
 .hint[data-tone='rec'] { border-left-color: var(--ember); }
 .hint[data-tone='warn'] { border-left-color: var(--warn); }
 .hint[data-tone='done'] { border-left-color: var(--ember-core); }
+
+.hint .next {
+  margin-left: auto;
+  flex: none;
+  border: 1px solid var(--cell-edge);
+  border-radius: var(--radius);
+  background: var(--cell);
+  padding: 5px 10px;
+}
 
 .hint .better {
   margin-left: 6px;
@@ -250,7 +262,6 @@ button { cursor: pointer; }
   display: grid;
   place-items: center;
   overflow: visible;
-  transition: background-color 120ms ease;
 }
 
 .cell .frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -318,8 +329,8 @@ button { cursor: pointer; }
 .cell.rec.ignite { animation: ignite 320ms ease-out; }
 
 @keyframes ignite {
-  from { box-shadow: 0 0 0 0 rgba(255, 138, 48, 0); filter: brightness(0.7); }
-  to { box-shadow: var(--glow); filter: none; }
+  from { box-shadow: 0 0 0 0 rgba(255, 138, 48, 0); }
+  to { box-shadow: var(--glow); }
 }
 
 /* Selected cell (the one the outcome pad writes to). */
@@ -413,7 +424,7 @@ button { cursor: pointer; }
 .stats div { background: var(--screen); border-radius: var(--radius); padding: 4px 8px; }
 .stats dt { font-size: 11px; color: var(--text-dim); }
 .stats dd { margin: 0; font-size: 17px; font-weight: 600; }
-.stats dd.warm { color: var(--ember); }
+.stats dd.warm { color: var(--ember-text); }
 
 /* --- Side panel: settings, history, help ---------------------------------- */
 
@@ -450,7 +461,7 @@ button { cursor: pointer; }
   place-items: center;
   border-radius: 4px;
   font-size: 12px;
-  background: color-mix(in srgb, var(--ice) calc(var(--h, 0) * 70%), var(--cell));
+  background: color-mix(in srgb, var(--ice) calc(var(--h, 0) * 42%), var(--cell));
   color: var(--text);
 }
 
@@ -463,6 +474,7 @@ button { cursor: pointer; }
   padding: 0 6px;
   background: var(--cell);
   justify-self: start;
+  align-self: start;
 }
 
 /* --- Wide screens: outcome pad beside the board, everything else below ------ */
@@ -485,7 +497,7 @@ button { cursor: pointer; }
   }
   .tool.menu-toggle { display: none; }
   .side, .side[hidden] { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 6px 28px; }
-  .hint { min-height: 40px; font-size: 18px; }
+  .hint { height: 48px; font-size: 18px; }
   .outcomes { max-width: none; margin: 18px 0 0; gap: 8px; }
   .outcome { min-height: 76px; }
   .mini { width: 56px; height: 56px; }
@@ -500,20 +512,21 @@ button { cursor: pointer; }
 
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  width: fit-content;
+  margin: 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
-  max-width: calc(100vw - 20px);
-  padding: 9px 12px;
+  gap: 16px;
+  padding: 10px 14px;
   border-radius: var(--radius);
   background: var(--text);
   color: var(--body);
   z-index: 20;
 }
-.toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; padding: 0; }
+.toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; padding: 0; white-space: nowrap; }
 .toast[hidden] { display: none; }
 
 /* --- Screenshot import ---------------------------------------------------- */

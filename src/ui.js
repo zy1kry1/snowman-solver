@@ -59,7 +59,7 @@
   const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   function newCard(mode) {
-    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null };
+    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false };
   }
 
   function load() {
@@ -90,7 +90,7 @@
     Array.isArray(cells) && cells.length === S.CELLS && cells.every((c) => Number.isInteger(c) && c >= 0 && c <= S.CODES);
   const validList = (list) => Array.isArray(list) && list.every((c) => Number.isInteger(c) && c >= 0 && c < S.CELLS);
   const validEntry = (e) =>
-    e && typeof e.id === 'string' && MODES[e.mode] && Number.isInteger(e.openings) && e.openings >= S.CASES && e.openings <= S.CELLS && validList(e.cases) && validList(e.reds);
+    e && typeof e.id === 'string' && MODES[e.mode] && (e.openings === null || (Number.isInteger(e.openings) && e.openings >= S.CASES && e.openings <= S.CELLS)) && validList(e.cases) && validList(e.reds);
 
   const state = load();
   const books = {};
@@ -186,7 +186,7 @@
       id: card.id,
       mode: card.mode,
       date: card.started,
-      openings: card.closedAt,
+      openings: card.countUnknown ? null : card.closedAt,
       expected: card.expected,
       cases: cellsWith(S.ITEM_CASE),
       reds: cellsWith(S.ITEM_RED),
@@ -236,9 +236,14 @@
     const unfinished = started && position.status !== 'done';
     if (started) pushUndo();
     state.card = newCard(state.card.mode);
-    if (cells) state.card.cells = cells;
+    if (cells) {
+      state.card.cells = cells;
+      // The game reveals the whole card once it is closed, so a screenshot of a finished
+      // card does not say how many cells the player paid for.
+      state.card.countUnknown = S.analyze(cells, state.settings.redItems).status === 'done';
+    }
     think();
-    if (unfinished) toast('Прежняя карта не закрыта и не попала в историю.', 'Вернуть её', undo);
+    if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', undo);
   }
 
   function select(cell) {
@@ -369,9 +374,11 @@
     const { cells, mode } = state.card;
     const cost = MODES[mode].cost;
     if (position.status === 'done') {
+      const next = '<button type="button" class="next" data-act="fresh">Новая карта</button>';
+      if (state.card.countUnknown) return ['done', `<span>Карта закрыта. Число открытий по снимку не узнать, в историю пойдут только предметы.</span>${next}`];
       const n = state.card.closedAt;
-      const extra = n < S.CELLS ? ' Можно отметить и остальные клетки, они пойдут только в историю.' : '';
-      return ['done', `<span>Карта закрыта: <b>${n} ${plural(n, 'открытие', 'открытия', 'открытий')}</b>, ${n * cost} ${plural(n * cost, 'уголёк', 'уголька', 'угольков')}.${extra}</span>`];
+      const embers = cost > 1 ? ` (${number(n * cost, 0)} угольков)` : '';
+      return ['done', `<span>Карта закрыта за <b>${n} ${plural(n, 'открытие', 'открытия', 'открытий')}</b>${embers}.</span>${next}`];
     }
     if (position.status === 'conflict') {
       const list = suspects.map((s) => place(s.cell)).join(', ');
@@ -414,9 +421,10 @@
     const openings = card.closedAt !== null ? card.closedAt : S.popcount(position.info.opened);
     $('s-found').textContent = `${position.found} из ${S.CASES}`;
     $('s-found').classList.toggle('warm', position.found > 0);
-    $('s-cost').textContent = number(openings * cost, 0);
+    const counted = position.status !== 'done' || !card.countUnknown;
+    $('s-cost').textContent = counted ? number(openings * cost, 0) : '?';
     $('s-left').textContent = best ? `≈ ${number(best.mean * cost, cost > 1 ? 0 : 1)}` : position.status === 'done' ? '0' : '?';
-    $('s-flakes').textContent = number(openings * cost * FLAKES_PER_EMBER, 0);
+    $('s-flakes').textContent = counted ? number(openings * cost * FLAKES_PER_EMBER, 0) : '?';
 
     $('undo').disabled = state.undo.length === 0;
     $('clear').disabled = selected < 0 || !card.cells[selected];
@@ -437,12 +445,14 @@
       summary.textContent = 'Закрытые карты сохраняются здесь сами. Пока ни одной.';
     } else {
       const mean = (list, f) => list.reduce((sum, e) => sum + f(e), 0) / list.length;
-      const timed = history.filter((e) => e.expected);
-      const fit = history.filter((e) => e.openings <= S.OPENING_LIMIT).length;
+      const counted = history.filter((e) => e.openings !== null);
+      const timed = counted.filter((e) => e.expected);
+      const fit = counted.filter((e) => e.openings <= S.OPENING_LIMIT).length;
       summary.textContent =
-        `${history.length} ${plural(history.length, 'карта', 'карты', 'карт')}, в среднем ${number(mean(history, (e) => e.openings), 2)} открытий на карту` +
+        `${history.length} ${plural(history.length, 'карта', 'карты', 'карт')}` +
+        (counted.length ? `, в среднем ${number(mean(counted, (e) => e.openings), 2)} открытий на карту` : ', число открытий неизвестно') +
         (timed.length ? ` (ожидалось ${number(mean(timed, (e) => e.expected), 2)})` : '') +
-        `. Не больше 10 открытий: ${fit} из ${history.length}.`;
+        (counted.length ? `. Не больше 10 открытий: ${fit} из ${counted.length}.` : '.');
     }
 
     const counts = new Array(S.CELLS).fill(0);
@@ -522,8 +532,9 @@
   $('clear').addEventListener('click', clearCell);
   $('fresh').addEventListener('click', () => freshCard());
   $('hint').addEventListener('click', (event) => {
-    const cell = event.target.dataset && event.target.dataset.cell;
+    const { cell, act } = event.target.dataset;
     if (cell) select(Number(cell));
+    if (act === 'fresh') freshCard();
   });
 
   $('modes').addEventListener('click', (event) => {

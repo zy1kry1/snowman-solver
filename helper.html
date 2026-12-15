@@ -24,6 +24,7 @@
   --ember: #ff8a30;
   --ember-core: #ffd08a;
   --ember-deep: #a63c0c;
+  --ember-text: #ff8a30;
   --ember-ink: #2a1206;
   --rare-bg: #5b2029;
   --rare: #e0566a;
@@ -51,6 +52,7 @@ html[data-theme='light'] {
   --ember: #e8701a;
   --ember-core: #ffc477;
   --ember-deep: #9a3a08;
+  --ember-text: #a8430a;
   --ember-ink: #2a1206;
   --rare-bg: #f1c3ca;
   --rare: #a8253a;
@@ -77,6 +79,7 @@ html[data-theme='light'] {
     --ember: #e8701a;
     --ember-core: #ffc477;
     --ember-deep: #9a3a08;
+    --ember-text: #a8430a;
     --rare-bg: #f1c3ca;
     --rare: #a8253a;
     --dash-gray: #6d7c84;
@@ -199,7 +202,7 @@ button { cursor: pointer; }
 
 .hint {
   margin: 0;
-  min-height: 2.7em;
+  height: calc(2.7em + 12px);
   padding: 6px 10px;
   border-left: 3px solid var(--screen-edge);
   background: var(--screen);
@@ -209,10 +212,19 @@ button { cursor: pointer; }
 }
 
 .hint b { font-weight: 600; color: var(--text); }
-.hint .warm { color: var(--ember); font-weight: 600; }
+.hint .warm { color: var(--ember-text); font-weight: 600; }
 .hint[data-tone='rec'] { border-left-color: var(--ember); }
 .hint[data-tone='warn'] { border-left-color: var(--warn); }
 .hint[data-tone='done'] { border-left-color: var(--ember-core); }
+
+.hint .next {
+  margin-left: auto;
+  flex: none;
+  border: 1px solid var(--cell-edge);
+  border-radius: var(--radius);
+  background: var(--cell);
+  padding: 5px 10px;
+}
 
 .hint .better {
   margin-left: 6px;
@@ -260,7 +272,6 @@ button { cursor: pointer; }
   display: grid;
   place-items: center;
   overflow: visible;
-  transition: background-color 120ms ease;
 }
 
 .cell .frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -328,8 +339,8 @@ button { cursor: pointer; }
 .cell.rec.ignite { animation: ignite 320ms ease-out; }
 
 @keyframes ignite {
-  from { box-shadow: 0 0 0 0 rgba(255, 138, 48, 0); filter: brightness(0.7); }
-  to { box-shadow: var(--glow); filter: none; }
+  from { box-shadow: 0 0 0 0 rgba(255, 138, 48, 0); }
+  to { box-shadow: var(--glow); }
 }
 
 /* Selected cell (the one the outcome pad writes to). */
@@ -423,7 +434,7 @@ button { cursor: pointer; }
 .stats div { background: var(--screen); border-radius: var(--radius); padding: 4px 8px; }
 .stats dt { font-size: 11px; color: var(--text-dim); }
 .stats dd { margin: 0; font-size: 17px; font-weight: 600; }
-.stats dd.warm { color: var(--ember); }
+.stats dd.warm { color: var(--ember-text); }
 
 /* --- Side panel: settings, history, help ---------------------------------- */
 
@@ -460,7 +471,7 @@ button { cursor: pointer; }
   place-items: center;
   border-radius: 4px;
   font-size: 12px;
-  background: color-mix(in srgb, var(--ice) calc(var(--h, 0) * 70%), var(--cell));
+  background: color-mix(in srgb, var(--ice) calc(var(--h, 0) * 42%), var(--cell));
   color: var(--text);
 }
 
@@ -473,6 +484,7 @@ button { cursor: pointer; }
   padding: 0 6px;
   background: var(--cell);
   justify-self: start;
+  align-self: start;
 }
 
 /* --- Wide screens: outcome pad beside the board, everything else below ------ */
@@ -495,7 +507,7 @@ button { cursor: pointer; }
   }
   .tool.menu-toggle { display: none; }
   .side, .side[hidden] { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 6px 28px; }
-  .hint { min-height: 40px; font-size: 18px; }
+  .hint { height: 48px; font-size: 18px; }
   .outcomes { max-width: none; margin: 18px 0 0; gap: 8px; }
   .outcome { min-height: 76px; }
   .mini { width: 56px; height: 56px; }
@@ -510,20 +522,21 @@ button { cursor: pointer; }
 
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  width: fit-content;
+  margin: 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
-  max-width: calc(100vw - 20px);
-  padding: 9px 12px;
+  gap: 16px;
+  padding: 10px 14px;
   border-radius: var(--radius);
   background: var(--text);
   color: var(--body);
   z-index: 20;
 }
-.toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; padding: 0; }
+.toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; padding: 0; white-space: nowrap; }
 .toast[hidden] { display: none; }
 
 /* --- Screenshot import ---------------------------------------------------- */
@@ -660,6 +673,7 @@ dialog.import::backdrop { background: rgba(5, 10, 14, 0.7); }
     <section>
     <h2>История</h2>
     <p id="h-summary"></p>
+    <p class="dim">Если после 4-го кейса отметить и остальные клетки, в историю попадут все красные предметы карты. Угольки от этого не меняются.</p>
     <div class="field">
       <label for="h-what">На тепловой карте</label>
       <select id="h-what">
@@ -686,7 +700,7 @@ dialog.import::backdrop { background: rgba(5, 10, 14, 0.7); }
     </div>
 
     <h2>Как это считает</h2>
-    <p>Граница клетки показывает самый ценный предмет сверху, снизу, слева и справа: кейс, потом красный, потом обычный. Помощник держит в памяти все 27 405 расстановок четырёх кейсов, отбрасывает те, что не подходят к открытым клеткам, и выбирает клетку, после которой в среднем открывать останется меньше всего.</p>
+    <p>Граница клетки показывает самый ценный предмет сверху, снизу, слева и справа: кейс, потом красный, потом обычный. Помощник держит в памяти все 27 405 расстановок четырёх кейсов, отбрасывает те, что не подходят к открытым клеткам, и выбирает клетку, после которой в среднем открывать останется меньше всего.</p>
     <p>Красные предметы шансы кейсов не меняют, но помогают заметить ошибку ввода и попадают в историю.</p>
     </section>
   </aside>
@@ -1910,7 +1924,7 @@ self.onmessage = (event) => {
   const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   function newCard(mode) {
-    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null };
+    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false };
   }
 
   function load() {
@@ -1941,7 +1955,7 @@ self.onmessage = (event) => {
     Array.isArray(cells) && cells.length === S.CELLS && cells.every((c) => Number.isInteger(c) && c >= 0 && c <= S.CODES);
   const validList = (list) => Array.isArray(list) && list.every((c) => Number.isInteger(c) && c >= 0 && c < S.CELLS);
   const validEntry = (e) =>
-    e && typeof e.id === 'string' && MODES[e.mode] && Number.isInteger(e.openings) && e.openings >= S.CASES && e.openings <= S.CELLS && validList(e.cases) && validList(e.reds);
+    e && typeof e.id === 'string' && MODES[e.mode] && (e.openings === null || (Number.isInteger(e.openings) && e.openings >= S.CASES && e.openings <= S.CELLS)) && validList(e.cases) && validList(e.reds);
 
   const state = load();
   const books = {};
@@ -2037,7 +2051,7 @@ self.onmessage = (event) => {
       id: card.id,
       mode: card.mode,
       date: card.started,
-      openings: card.closedAt,
+      openings: card.countUnknown ? null : card.closedAt,
       expected: card.expected,
       cases: cellsWith(S.ITEM_CASE),
       reds: cellsWith(S.ITEM_RED),
@@ -2087,9 +2101,14 @@ self.onmessage = (event) => {
     const unfinished = started && position.status !== 'done';
     if (started) pushUndo();
     state.card = newCard(state.card.mode);
-    if (cells) state.card.cells = cells;
+    if (cells) {
+      state.card.cells = cells;
+      // The game reveals the whole card once it is closed, so a screenshot of a finished
+      // card does not say how many cells the player paid for.
+      state.card.countUnknown = S.analyze(cells, state.settings.redItems).status === 'done';
+    }
     think();
-    if (unfinished) toast('Прежняя карта не закрыта и не попала в историю.', 'Вернуть её', undo);
+    if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', undo);
   }
 
   function select(cell) {
@@ -2220,9 +2239,11 @@ self.onmessage = (event) => {
     const { cells, mode } = state.card;
     const cost = MODES[mode].cost;
     if (position.status === 'done') {
+      const next = '<button type="button" class="next" data-act="fresh">Новая карта</button>';
+      if (state.card.countUnknown) return ['done', `<span>Карта закрыта. Число открытий по снимку не узнать, в историю пойдут только предметы.</span>${next}`];
       const n = state.card.closedAt;
-      const extra = n < S.CELLS ? ' Можно отметить и остальные клетки, они пойдут только в историю.' : '';
-      return ['done', `<span>Карта закрыта: <b>${n} ${plural(n, 'открытие', 'открытия', 'открытий')}</b>, ${n * cost} ${plural(n * cost, 'уголёк', 'уголька', 'угольков')}.${extra}</span>`];
+      const embers = cost > 1 ? ` (${number(n * cost, 0)} угольков)` : '';
+      return ['done', `<span>Карта закрыта за <b>${n} ${plural(n, 'открытие', 'открытия', 'открытий')}</b>${embers}.</span>${next}`];
     }
     if (position.status === 'conflict') {
       const list = suspects.map((s) => place(s.cell)).join(', ');
@@ -2265,9 +2286,10 @@ self.onmessage = (event) => {
     const openings = card.closedAt !== null ? card.closedAt : S.popcount(position.info.opened);
     $('s-found').textContent = `${position.found} из ${S.CASES}`;
     $('s-found').classList.toggle('warm', position.found > 0);
-    $('s-cost').textContent = number(openings * cost, 0);
+    const counted = position.status !== 'done' || !card.countUnknown;
+    $('s-cost').textContent = counted ? number(openings * cost, 0) : '?';
     $('s-left').textContent = best ? `≈ ${number(best.mean * cost, cost > 1 ? 0 : 1)}` : position.status === 'done' ? '0' : '?';
-    $('s-flakes').textContent = number(openings * cost * FLAKES_PER_EMBER, 0);
+    $('s-flakes').textContent = counted ? number(openings * cost * FLAKES_PER_EMBER, 0) : '?';
 
     $('undo').disabled = state.undo.length === 0;
     $('clear').disabled = selected < 0 || !card.cells[selected];
@@ -2288,12 +2310,14 @@ self.onmessage = (event) => {
       summary.textContent = 'Закрытые карты сохраняются здесь сами. Пока ни одной.';
     } else {
       const mean = (list, f) => list.reduce((sum, e) => sum + f(e), 0) / list.length;
-      const timed = history.filter((e) => e.expected);
-      const fit = history.filter((e) => e.openings <= S.OPENING_LIMIT).length;
+      const counted = history.filter((e) => e.openings !== null);
+      const timed = counted.filter((e) => e.expected);
+      const fit = counted.filter((e) => e.openings <= S.OPENING_LIMIT).length;
       summary.textContent =
-        `${history.length} ${plural(history.length, 'карта', 'карты', 'карт')}, в среднем ${number(mean(history, (e) => e.openings), 2)} открытий на карту` +
+        `${history.length} ${plural(history.length, 'карта', 'карты', 'карт')}` +
+        (counted.length ? `, в среднем ${number(mean(counted, (e) => e.openings), 2)} открытий на карту` : ', число открытий неизвестно') +
         (timed.length ? ` (ожидалось ${number(mean(timed, (e) => e.expected), 2)})` : '') +
-        `. Не больше 10 открытий: ${fit} из ${history.length}.`;
+        (counted.length ? `. Не больше 10 открытий: ${fit} из ${counted.length}.` : '.');
     }
 
     const counts = new Array(S.CELLS).fill(0);
@@ -2373,8 +2397,9 @@ self.onmessage = (event) => {
   $('clear').addEventListener('click', clearCell);
   $('fresh').addEventListener('click', () => freshCard());
   $('hint').addEventListener('click', (event) => {
-    const cell = event.target.dataset && event.target.dataset.cell;
+    const { cell, act } = event.target.dataset;
     if (cell) select(Number(cell));
+    if (act === 'fresh') freshCard();
   });
 
   $('modes').addEventListener('click', (event) => {
