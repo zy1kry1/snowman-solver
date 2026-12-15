@@ -215,7 +215,7 @@ html.live .pda {
 
 /* The always-on-top window shows the hint and the board, nothing else. */
 .small-view {
-  --cell-size: min(calc((100vw - 36px) / 6), calc((100dvh - 92px) / 5));
+  --cell-size: min(calc((100vw - 36px) / 6), calc((100dvh - 114px) / 5));
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
@@ -523,7 +523,7 @@ html.live .pda {
 
 @media (min-width: 860px) {
   .pda {
-    --cell-size: min(calc((100dvh - 190px) / 5), 96px);
+    --cell-size: min(calc((100vw - 420px) / 6), calc((100dvh - 190px) / 5), 96px);
     max-width: 1100px;
     padding: 14px 20px 20px;
     gap: 10px 26px;
@@ -538,7 +538,7 @@ html.live .pda {
       'foot foot';
   }
   html.live .pda {
-    --cell-size: min(calc((100dvh - 234px) / 5), 96px);
+    --cell-size: min(calc((100vw - 420px) / 6), calc((100dvh - 234px) / 5), 96px);
     grid-template-rows: auto auto auto auto 1fr;
     grid-template-areas:
       'bar bar'

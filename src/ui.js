@@ -10,6 +10,7 @@
   // The quick answer may still be replaced by a better one this long after it appears,
   // and only while the player has not touched anything.
   const SETTLE_MS = 350;
+  const SCREEN_FIRST_MS = 1500; // keys pressed this soon after the screen marked a cell are dropped
   const FLAKES_PER_EMBER = 10;
   const MODES = {
     normal: { cost: 1 },
@@ -58,8 +59,13 @@
 
   const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+  /**
+   * closedAt: openings when the 4th case was found. paid: the cells behind that number, kept
+   * apart because the game then reveals the rest. left: the finished card before this one,
+   * which the game may still be showing.
+   */
   function newCard(mode) {
-    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false };
+    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false, paid: null, left: null };
   }
 
   function load() {
@@ -107,6 +113,7 @@
   let suspects = [];
   let doubts = []; // opened on the screen, but the screen reader could not name them
   let live = null;
+  let screenAt = -Infinity; // when the screen reader last changed the card
   let request = 0;
 
   // --- Background search -------------------------------------------------------
@@ -180,12 +187,23 @@
     const { card, history } = state;
     const at = history.findIndex((e) => e.id === card.id);
     if (position.status !== 'done') {
+      const revealed = openings + doubts.length === S.CELLS;
+      // A mistake among the revealed cells does not reopen a card that was closed.
+      if (position.status === 'conflict' && card.closedAt !== null && cellsWith(S.ITEM_CASE).length >= S.CASES) return;
+      if (card.closedAt !== null && !revealed) card.paid = null;
       card.closedAt = null;
       if (at >= 0) history.splice(at, 1);
       return;
     }
     // Cells added after the 4th case are records for the history, not embers.
-    if (card.closedAt === null) card.closedAt = openings;
+    if (card.closedAt === null) {
+      if (!card.paid) card.paid = openedOnScreen();
+      card.closedAt = window.SnowLive.paidOpenings(card.paid, cellsWith(S.ITEM_CASE));
+      if (card.closedAt === null) {
+        card.countUnknown = true;
+        card.closedAt = openings;
+      }
+    }
     const entry = {
       id: card.id,
       mode: card.mode,
@@ -197,6 +215,11 @@
     };
     if (at >= 0) history[at] = entry;
     else history.push(entry);
+  }
+
+  /** Opened cells, with those the player has not named yet. */
+  function openedOnScreen() {
+    return [...state.card.cells.keys()].filter((i) => state.card.cells[i] || doubts.includes(i));
   }
 
   function cellsWith(item) {
@@ -214,6 +237,9 @@
 
   function report(code) {
     if (selected < 0 || state.card.cells[selected] === code) return;
+    // The screen has just entered a cell and the highlight moved on, so this press was most
+    // likely meant for that same cell.
+    if (!touched && !doubts.length && performance.now() - screenAt < SCREEN_FIRST_MS) return;
     const before = state.card.cells.slice();
     pushUndo();
     state.card.cells[selected] = code;
@@ -243,16 +269,21 @@
   }
 
   function freshCard(cells) {
-    if (live) live.playerLeft(state.card.cells, position.status === 'done');
+    if (live) live.playerLeft(state.card.cells, state.card.closedAt !== null);
     startCard(cells);
   }
 
   function startCard(cells) {
     const started = state.card.cells.some(Boolean);
-    const unfinished = started && position.status !== 'done';
+    const finished = state.card.closedAt !== null;
+    const unfinished = started && !finished;
     if (started) pushUndo();
+    const left = finished ? state.card.cells : state.card.left;
     state.card = newCard(state.card.mode);
-    if (cells) {
+    doubts = [];
+    screenAt = -Infinity;
+    if (!cells) state.card.left = left;
+    else {
       state.card.cells = cells;
       // The game reveals the whole card once it is closed, so a screenshot of a finished
       // card does not say how many cells the player paid for.
@@ -262,27 +293,31 @@
     if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', undo);
   }
 
-  /** The screen reader saw newly opened cells. revealed: the game shows the whole card. */
-  function updateFromScreen(cells, revealed) {
+  /**
+   * The screen reader saw newly opened cells. revealed: no closed cells are left there.
+   * gap: the board was out of sight before, so cells may have been opened unseen.
+   */
+  function updateFromScreen(cells, revealed, gap) {
     const { card } = state;
-    const before = { before: S.popcount(position.info.opened), found: position.found, waiting: doubts.length };
-    const wasDone = position.status === 'done';
+    const added = cells.filter((code, i) => code && !card.cells[i]).length;
     pushUndo();
+    // Many cells at once means the game is revealing the card. It may do so before the
+    // 4th case is read, so what was paid for is written down now.
+    const revealing = revealed ? added > 1 : added > 2 && !gap && position.found + doubts.length >= S.CASES - 1;
+    if (revealing && !card.paid && position.status !== 'done') card.paid = gap ? [] : openedOnScreen();
+    card.left = null;
     card.cells = cells;
-    const next = S.analyze(cells, state.settings.redItems);
-    if (!wasDone && next.status === 'done') {
-      const paid = window.SnowLive.paidOpenings({ ...before, after: S.popcount(next.info.opened), revealed });
-      if (Number.isNaN(paid)) card.countUnknown = true;
-      else card.closedAt = paid;
-    }
     think();
+    screenAt = performance.now();
   }
 
   function setDoubts(list) {
     if (list.join() === doubts.join()) return;
     const added = list.some((cell) => !doubts.includes(cell));
+    const dropped = doubts.includes(selected) && !list.includes(selected);
     doubts = list;
-    if (added) selected = doubts[0];
+    if (added || (dropped && doubts.length)) selected = doubts[0];
+    else if (dropped && recommended >= 0) selected = recommended;
     render();
   }
 
@@ -647,7 +682,7 @@
     } else if (event.code === 'Delete' || event.code === 'Backspace') {
       clearCell();
     } else if (event.code === 'KeyN') {
-      freshCard();
+      if (!event.repeat) freshCard();
     } else if (ARROWS[event.code]) {
       moveSelection(...ARROWS[event.code]);
     } else {
@@ -681,6 +716,7 @@
       accepted: () => state.settings.liveAccepted,
       accept: () => { state.settings.liveAccepted = true; save(); },
       cells: () => state.card.cells,
+      left: () => state.card.left,
       update: updateFromScreen,
       fresh: startCard,
       setDoubts,

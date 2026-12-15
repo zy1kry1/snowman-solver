@@ -120,13 +120,77 @@ test('after a finished card the reader waits until it leaves the screen', () => 
   assert.deepEqual(page.cells, withCells({ 5: all[5] }));
 });
 
+test('a second New card, or a pause, does not bring the left card back', () => {
+  const card = EMPTY.map((_, i) => (i < 4 ? CASE : COMMON));
+  const page = watch().show(reading(card), 3);
+  page.session.playerLeft(page.cells, true);
+  page.session.playerLeft(EMPTY, false);
+  page.cells = EMPTY;
+  page.session.resume(page.cells);
+  page.show(reading(card), 20);
+  assert.deepEqual(page.cells, EMPTY);
+  const later = L.createSession(card);
+  for (let k = 0; k < 20; k++) assert.equal(later.observe(reading(card), EMPTY).kind, 'same');
+});
+
+test("a pause keeps the player's correction but notices another card", () => {
+  const screen = reading(withCells({ 7: RED, 8: COMMON }));
+  const page = watch().show(screen, 3).enter({ 7: COMMON }).show(screen, 3);
+  page.session.resume(page.cells);
+  page.show(screen, 20);
+  assert.equal(page.cells[7], COMMON);
+  page.enter({ 1: COMMON, 2: COMMON, 3: COMMON });
+  page.session.resume(page.cells);
+  page.show(reading(withCells({ 20: RED })), 3);
+  assert.deepEqual(page.cells, withCells({ 20: RED }));
+});
+
+test('a key meant for another cell gives way once the cell is really opened', () => {
+  const page = watch().show(reading(EMPTY), 3).enter({ 7: COMMON }).show(reading(EMPTY), 5);
+  assert.equal(page.cells[7], COMMON);
+  page.show(reading(withCells({ 7: CASE })), 6);
+  assert.equal(page.cells[7], CASE);
+});
+
+test('two different cards are never mixed', () => {
+  const first = EMPTY.map((_, i) => (i < 4 ? CASE : COMMON));
+  const second = EMPTY.map((_, i) => (i >= 26 ? CASE : RED));
+  const page = watch(first.map((code, i) => (i < 9 ? code : 0)));
+  const before = page.cells;
+  page.show(reading(second), 4);
+  assert.deepEqual(page.cells, before);
+  page.show(reading(second), 2);
+  assert.ok(page.kinds.includes('fresh'));
+  assert.deepEqual(page.cells, second);
+});
+
+test('nothing is corrected while a part of the board is unclear', () => {
+  const card = withCells({ 3: CASE, 4: COMMON });
+  const page = watch(card).show(reading(card), 3);
+  page.show({ ...reading(withCells({ 3: COMMON, 4: COMMON })), clear: 28 }, 20);
+  assert.deepEqual(page.cells, card);
+});
+
+test('a long absence of the board is reported with the next change', () => {
+  const page = watch().show(reading(EMPTY), 3).show(null, 2).show(reading(withCells({ 1: COMMON })), 3);
+  assert.deepEqual(page.kinds.filter((k) => k === 'update').length, 1);
+  const gaps = [];
+  for (const hidden of [2, 20]) {
+    const { session } = watch();
+    for (let k = 0; k < 3; k++) session.observe(reading(EMPTY), EMPTY);
+    for (let k = 0; k < hidden; k++) session.observe(null, EMPTY);
+    session.observe(reading(withCells({ 1: COMMON })), EMPTY);
+    gaps.push(session.observe(reading(withCells({ 1: COMMON })), EMPTY).gap);
+  }
+  assert.deepEqual(gaps, [false, true]);
+});
+
 test('paid openings are counted through the reveal of a finished card', () => {
-  const paid = L.paidOpenings;
-  assert.equal(paid({ before: 9, found: 3, waiting: 0, after: 10, revealed: false }), null);
-  assert.equal(paid({ before: 9, found: 3, waiting: 0, after: 11, revealed: false }), null);
-  assert.equal(paid({ before: 9, found: 3, waiting: 0, after: 30, revealed: true }), 10);
-  assert.equal(paid({ before: 9, found: 3, waiting: 1, after: 29, revealed: true }), 11);
-  assert.ok(Number.isNaN(paid({ before: 0, found: 0, waiting: 0, after: 30, revealed: true })));
+  const cases = [13, 14, 19, 27];
+  assert.equal(L.paidOpenings([1, 2, 13, 14, 19, 27], cases), 6);
+  assert.equal(L.paidOpenings([1, 2, 13, 14, 19], cases), 6);
+  assert.equal(L.paidOpenings([1, 2, 13, 14], cases), null);
+  assert.equal(L.paidOpenings([], cases), null);
 });
 
 const BOARD = { width: 1280, height: 720, x0: 330, y0: 90, pitch: 100, card: CARDS.full[2], closedLook: 'blue' };

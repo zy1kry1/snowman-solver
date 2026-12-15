@@ -24,8 +24,16 @@
   // How alike the four sides of a cell's frame have to be, see ring().
   const EVEN_FROM = 0.1;
   const EVEN_FULL = 0.4;
-  // Steps to each side and their size in pitches: first up to 8% away, then finer.
-  const SETTLE_PASSES = [[4, 0.02], [1, 0.01]];
+  // What settle() tries: cell sizes first as found, then up to 3% off, and places up to 10%
+  // of a cell away. Corner cells and the middle show best whether a grid fits.
+  const SETTLE_SIZES = [0, 0.01, -0.01, 0.02, -0.02, 0.03, -0.03];
+  const SETTLE_REACH = [5, 0.02];
+  const PROBES = [0, 5, 14, 24, 29];
+  // Cells that read clearly on a real board: all 30. A grid one column or row off gives 25.
+  const CLEAR = 0.35;
+  const CLEAR_BOARD = 28;
+  // A shared desktop may show another board, such as this page, so more than one place is tried.
+  const PLACES = 3;
   // Reading was reliable from about 60 px per cell; smaller pictures get a warning.
   const SMALL_CELL = 60;
 
@@ -148,7 +156,8 @@
 
     const smallest = 18;
     const largest = Math.min(width / (5 + CELL_TO_PITCH), height / (4 + CELL_TO_PITCH));
-    let best = { score: -1 };
+    const rough = [];
+    let top = BOARD_SCORE;
     for (let pitch = smallest; pitch <= largest; pitch *= 1.012) {
       const maxX = width - pitch * (5 + CELL_TO_PITCH);
       const maxY = height - pitch * (4 + CELL_TO_PITCH);
@@ -156,16 +165,31 @@
       for (let y0 = 0; y0 <= maxY; y0 += 2) {
         for (let x0 = 0; x0 <= maxX; x0 += 2) {
           const value = score(x0, y0, pitch);
-          if (value > best.score) best = { score: value, x0, y0, pitch };
+          if (value < top * 0.6 || value < BOARD_SCORE) continue;
+          rough.push({ score: value, x0, y0, pitch });
+          top = Math.max(top, value);
         }
       }
     }
-    if (best.score < BOARD_SCORE) return null;
+    rough.sort((p, q) => q.score - p.score);
 
-    // Fine search on the full picture around the rough answer.
-    const fine = refine(image, best.x0 * scale, best.y0 * scale, best.pitch * scale, scale);
-    return { corners: best.score < LIKELY_SCORE ? cornersOf(fine) : settle(image, fine), score: best.score };
+    // Fine search on the full picture around the rough answers, the strongest first.
+    let best = null;
+    const tried = [];
+    for (const place of rough) {
+      const middle = [place.x0 + place.pitch * 2.96, place.y0 + place.pitch * 2.46];
+      if (tried.some((m) => Math.hypot(m[0] - middle[0], m[1] - middle[1]) < place.pitch * 1.5)) continue;
+      tried.push(middle);
+      const fine = refine(image, place.x0 * scale, place.y0 * scale, place.pitch * scale, scale);
+      const corners = place.score < LIKELY_SCORE ? cornersOf(fine) : settle(image, fine);
+      const found = { corners, score: place.score, clear: countClear(readBoard(image, corners)) };
+      if (!best || found.clear >= CLEAR_BOARD) best = found;
+      if (found.clear >= CLEAR_BOARD || tried.length === PLACES) break;
+    }
+    return best;
   }
+
+  const countClear = (reading) => reading.stateSure.filter((sure) => sure >= CLEAR).length;
 
   function cornersOf({ x0, y0, pitch }) {
     const x1 = x0 + pitch * (5 + CELL_TO_PITCH);
@@ -174,26 +198,49 @@
   }
 
   /**
-   * Closed cells have a second frame inside, and the strongest lines may be a mix of the two,
-   * a few percent away from the board. If the cells do not read clearly, try the places
-   * around and keep the one where most of them do.
+   * Closed cells have a second frame inside, and the strongest lines may be a mix of the two:
+   * a few percent away from the board, with a wrong cell size, or a whole row off. If the
+   * cells do not read clearly, try what is around and keep the grid where most of them do.
    */
-  function settle(image, { x0, y0, pitch }) {
-    const clarity = (corners) => readBoard(image, corners).stateSure.reduce((sum, s) => sum + s, 0);
-    let corners = cornersOf({ x0, y0, pitch });
-    let most = clarity(corners);
-    if (most > S.CELLS - 1) return corners;
-    for (const [steps, size] of SETTLE_PASSES) {
-      const [[left, top]] = corners;
-      for (let dy = -steps; dy <= steps; dy++) {
-        for (let dx = -steps; dx <= steps; dx++) {
-          const near = cornersOf({ x0: left + dx * size * pitch, y0: top + dy * size * pitch, pitch });
-          const value = clarity(near);
-          if (value > most) [most, corners] = [value, near];
+  function settle(image, grid, sizes = SETTLE_SIZES, [steps, size] = SETTLE_REACH) {
+    const clarity = (at, only) => readBoard(image, cornersOf(at), only).stateSure.reduce((sum, sure) => sum + sure, 0);
+    const moved = ({ x0, y0, pitch }, dx, dy) => ({ x0: x0 + dx * pitch, y0: y0 + dy * pitch, pitch });
+    const around = (from, reach, step, only) => {
+      let found = { value: -1 };
+      for (let dy = -reach; dy <= reach; dy++) {
+        for (let dx = -reach; dx <= reach; dx++) {
+          const at = moved(from, dx * step, dy * step);
+          const value = clarity(at, only);
+          // Among equals the one closest to the start, so a good grid stays where it is.
+          const far = dx * dx + dy * dy;
+          if (value > found.value || (value === found.value && far < found.far)) found = { value, at, far };
         }
       }
+      return found;
+    };
+
+    const enough = S.CELLS - 1;
+    let best = { value: clarity(grid), at: grid };
+    for (const change of sizes) {
+      if (best.value > enough) return cornersOf(best.at);
+      // Grow or shrink around the middle of the board.
+      const pitch = grid.pitch * (1 + change);
+      const from = { x0: grid.x0 - change * grid.pitch * 2.96, y0: grid.y0 - change * grid.pitch * 2.46, pitch };
+      const found = around(around(from, steps, size, PROBES).at, 1, size / 2);
+      if (found.value > best.value) best = found;
     }
-    return corners;
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      if (best.value > enough || best.value < S.CELLS / 2) break;
+      const found = around(moved(best.at, dx, dy), 1, size / 2);
+      if (found.value > best.value) best = found;
+    }
+    return cornersOf(best.at);
+  }
+
+  /** A grid that was good enough for closed cells may be a little off for opened ones. */
+  function improve(image, corners) {
+    const [[x0, y0], [x1]] = corners;
+    return settle(image, { x0, y0, pitch: (x1 - x0) / (5 + CELL_TO_PITCH) }, [0, 0.01, -0.01, 0.02, -0.02], [2, 0.01]);
   }
 
   /** Nudge the grid so that its lines sit on the strongest edges of the full-size picture. */
@@ -265,6 +312,8 @@
     };
   }
 
+  const ALL_CELLS = Array.from({ length: S.CELLS }, (_, i) => i);
+
   const median = (list) => {
     const sorted = list.slice().sort((p, q) => p - q);
     return sorted[sorted.length >> 1];
@@ -275,12 +324,13 @@
   };
 
   /**
+   * Reads all cells, or only the listed ones.
    * Returns solver codes (0 = closed) and confidences 0..1 per cell: sure covers the whole
    * code, stateSure only whether the cell is opened or closed. A real board has a high
    * stateSure everywhere; with the grid a few percent off, or on another picture, it is
    * near 0 almost everywhere.
    */
-  function readBoard(image, corners) {
+  function readBoard(image, corners, only = ALL_CELLS) {
     const { data, width, height } = image;
     const map = perspective(corners);
     const boardWidth = 5 + CELL_TO_PITCH; // in pitches
@@ -337,44 +387,54 @@
       return { contrast: median(ranges) / 3, colour, evenness: Math.min(...sides) / (Math.max(...sides) + 1) };
     };
 
-    /** Item background: patches near three corners; the fourth holds the amount badge. */
+    /**
+     * Item background: patches near three corners; the fourth holds the amount badge. When
+     * the patches differ in colour, something like a tooltip covers a part of the cell.
+     */
     const background = (col, row) => {
+      const middle = (list) => [0, 1, 2].map((j) => median(list.map((c) => c[j])));
       const list = [];
+      const names = new Set();
       for (const [cs, ct] of [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87]]) {
-        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) list.push(sample(col, row, cs + a * 0.02, ct + b * 0.02));
+        const patch = [];
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) patch.push(sample(col, row, cs + a * 0.02, ct + b * 0.02));
+        names.add(nameItem(middle(patch)).name);
+        list.push(...patch);
       }
-      return [0, 1, 2].map((j) => median(list.map((c) => c[j])));
+      return { back: middle(list), covered: names.size > 1 };
     };
+
+    const nameItem = (colour) => nameColour(colour, 0.27, 12);
 
     const cells = [];
     const sure = [];
     const stateSure = [];
-    for (let row = 0; row < S.ROWS; row++) {
-      for (let col = 0; col < S.COLS; col++) {
-        const outer = ring(col, row, -0.008, 0.022);
-        const inner = ring(col, row, INSET - 0.016, INSET + 0.02);
-        const openness = (outer.contrast - inner.contrast) / (outer.contrast + inner.contrast + 12);
-        const back = background(col, row);
-        // No opened cell is blue, so a blue one is closed even when its dashes are blurred.
-        const tint = hueSat(...back);
-        const blue = tint.sat > 0.35 && tint.hue > 210 && tint.hue < 265;
-        if (openness < 0 || blue) {
-          cells.push(0);
-          sure.push(blue ? 1 : margin(-openness, 0, 0.3));
-          stateSure.push(Math.min(margin(-openness, 0, 0.3), margin(inner.evenness, EVEN_FROM, EVEN_FULL)));
-          continue;
-        }
-        stateSure.push(Math.min(margin(openness, 0, 0.3), margin(outer.evenness, EVEN_FROM, EVEN_FULL)));
-        const item = nameColour(back, 0.27, 12);
-        // In a small or compressed picture the thin dashes blend with the cell behind them.
-        // Taking the cell colour away leaves the hue of the dashes.
-        const border = nameColour(outer.colour.map((c, j) => c - back[j]), 0.16, 3);
-        cells.push(S.codeOf(
-          item.name === 'orange' ? S.ITEM_CASE : item.name === 'red' ? S.ITEM_RED : S.ITEM_COMMON,
-          border.name === 'orange' ? S.BORDER_OF_CASE : border.name === 'red' ? S.BORDER_OF_RED : S.BORDER_OF_NONE,
-        ));
-        sure.push(Math.min(margin(openness, 0, 0.3), border.sure, item.sure));
+    for (const cell of only) {
+      const row = Math.floor(cell / S.COLS);
+      const col = cell % S.COLS;
+      const outer = ring(col, row, -0.008, 0.022);
+      const inner = ring(col, row, INSET - 0.016, INSET + 0.02);
+      const openness = (outer.contrast - inner.contrast) / (outer.contrast + inner.contrast + 12);
+      const { back, covered } = background(col, row);
+      // No opened cell is blue, so a blue one is closed even when its dashes are blurred.
+      const tint = hueSat(...back);
+      const blue = tint.sat > 0.35 && tint.hue > 210 && tint.hue < 265;
+      if (openness < 0 || blue) {
+        cells.push(0);
+        sure.push(blue ? 1 : margin(-openness, 0, 0.3));
+        stateSure.push(Math.min(margin(-openness, 0, 0.3), margin(inner.evenness, EVEN_FROM, EVEN_FULL)));
+        continue;
       }
+      stateSure.push(Math.min(margin(openness, 0, 0.3), margin(outer.evenness, EVEN_FROM, EVEN_FULL)));
+      const item = nameItem(back);
+      // In a small or compressed picture the thin dashes blend with the cell behind them.
+      // Taking the cell colour away leaves the hue of the dashes.
+      const border = nameColour(outer.colour.map((c, j) => c - back[j]), 0.16, 3);
+      cells.push(S.codeOf(
+        item.name === 'orange' ? S.ITEM_CASE : item.name === 'red' ? S.ITEM_RED : S.ITEM_COMMON,
+        border.name === 'orange' ? S.BORDER_OF_CASE : border.name === 'red' ? S.BORDER_OF_RED : S.BORDER_OF_NONE,
+      ));
+      sure.push(covered ? 0 : Math.min(margin(openness, 0, 0.3), border.sure, item.sure));
     }
     return { cells, sure, stateSure };
   }
@@ -564,7 +624,7 @@
     });
   }
 
-  const api = { locate, readBoard, connect, CELL_TO_PITCH, INSET, UNSURE_BELOW };
+  const api = { locate, improve, readBoard, countClear, connect, CELL_TO_PITCH, INSET, UNSURE_BELOW, CLEAR, CLEAR_BOARD };
   root.SnowImport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
