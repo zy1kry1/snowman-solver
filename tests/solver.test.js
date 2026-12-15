@@ -295,3 +295,14 @@ test('a mirrored position is still found in the book', () => {
     assert.equal(search.best.source, 'book', `symmetry ${map.join(',')}`);
   }
 });
+
+test('the fixtures shared with Python are current', () => {
+  const { makeFixtures } = require('../scripts/make-fixtures.js');
+  assert.deepEqual(JSON.parse(JSON.stringify(makeFixtures())), require('./fixtures.json'), 'run node scripts/make-fixtures.js');
+});
+
+test('helper.html is built from the current sources', () => {
+  const { build } = require('../scripts/build.js');
+  const page = require('fs').readFileSync(require('path').join(__dirname, '..', 'helper.html'), 'utf8');
+  assert.ok(page.replace(/\r\n/g, '\n') === build(), 'run npm run build');
+});
