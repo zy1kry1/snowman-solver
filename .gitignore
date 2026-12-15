@@ -1,0 +1,7 @@
+# Player screenshots used for local calibration; never published.
+/screenshots/
+
+node_modules/
+__pycache__/
+*.pyc
+.claude/

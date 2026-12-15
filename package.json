@@ -1,0 +1,11 @@
+{
+  "name": "snowman-solver",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Unofficial helper for the Snowman's Lottery event in STALZONE (STALCRAFT: X)",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test tests/*.test.js && python -m unittest discover -s tests -p \"test_*.py\"",
+    "benchmark": "node scripts/benchmark.js"
+  }
+}
