@@ -152,6 +152,24 @@ test('a key meant for another cell gives way once the cell is really opened', ()
   assert.equal(page.cells[7], CASE);
 });
 
+test('undo of a screen entry lets the screen enter it again, a cleared cell stays cleared', () => {
+  const screen = reading(withCells({ 7: RED }));
+  const page = watch().show(screen, 3);
+  page.session.playerChanged(page.cells, EMPTY, true);
+  page.cells = EMPTY;
+  page.show(screen, 3);
+  assert.equal(page.cells[7], RED);
+  page.enter({ 7: 0 }).show(screen, 20);
+  assert.equal(page.cells[7], 0);
+});
+
+test('a correction survives a restart of the watching', () => {
+  const screen = reading(withCells({ 7: RED, 8: COMMON }));
+  const page = watch().show(screen, 3).enter({ 7: COMMON });
+  const later = L.createSession(null, page.session.own(), page.cells);
+  for (let k = 0; k < 20; k++) assert.equal(later.observe(screen, page.cells).kind, 'same');
+});
+
 test('two different cards are never mixed', () => {
   const first = EMPTY.map((_, i) => (i < 4 ? CASE : COMMON));
   const second = EMPTY.map((_, i) => (i >= 26 ? CASE : RED));

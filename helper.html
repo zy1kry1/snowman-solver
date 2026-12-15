@@ -1431,8 +1431,6 @@ self.onmessage = (event) => {
   // 2026 screenshots score 32 to 66; pictures without a 2026 board stayed below 34 and
   // read as nonsense. Below this the player places the corners by hand.
   const BOARD_SCORE = 25;
-  // From here on it is worth checking the places next to the best one, see settle().
-  const LIKELY_SCORE = 35;
   // How alike the four sides of a cell's frame have to be, see ring().
   const EVEN_FROM = 0.1;
   const EVEN_FULL = 0.4;
@@ -1446,6 +1444,8 @@ self.onmessage = (event) => {
   const CLEAR_BOARD = 28;
   // A shared desktop may show another board, such as this page, so more than one place is tried.
   const PLACES = 3;
+  // The dialog searches on the page itself, which does not respond meanwhile.
+  const DIALOG_SEARCH_MS = 1500;
   // Reading was reliable from about 60 px per cell; smaller pictures get a warning.
   const SMALL_CELL = 60;
 
@@ -1511,7 +1511,7 @@ self.onmessage = (event) => {
    * the board: top left, top right, bottom right, bottom left. Axis-aligned; the player can
    * drag them for a tilted photo.
    */
-  function locate(image) {
+  function locate(image, limit = Infinity) {
     const { gray, width, height, scale } = shrink(image);
     // Running sums of edge strength, so one grid line costs one subtraction.
     // Strength is capped: a long faint cell edge should beat a short bright one.
@@ -1586,6 +1586,10 @@ self.onmessage = (event) => {
     rough.sort((p, q) => q.score - p.score);
 
     // Fine search on the full picture around the rough answers, the strongest first.
+    // A tilted or stretched picture never reads clearly, and what settle() makes of it may be
+    // a whole row off, so its answer counts only when it is a clear board.
+    const until = now() + limit;
+    const at = (corners, score) => ({ corners, score, clear: countClear(readBoard(image, corners)) });
     let best = null;
     const tried = [];
     for (const place of rough) {
@@ -1593,14 +1597,18 @@ self.onmessage = (event) => {
       if (tried.some((m) => Math.hypot(m[0] - middle[0], m[1] - middle[1]) < place.pitch * 1.5)) continue;
       tried.push(middle);
       const fine = refine(image, place.x0 * scale, place.y0 * scale, place.pitch * scale, scale);
-      const corners = place.score < LIKELY_SCORE ? cornersOf(fine) : settle(image, fine);
-      const found = { corners, score: place.score, clear: countClear(readBoard(image, corners)) };
+      let found = at(cornersOf(fine), place.score);
+      if (found.clear < S.CELLS) {
+        const better = at(settle(image, fine, { until }), place.score);
+        if (better.clear >= CLEAR_BOARD) found = better;
+      }
       if (!best || found.clear >= CLEAR_BOARD) best = found;
-      if (found.clear >= CLEAR_BOARD || tried.length === PLACES) break;
+      if (found.clear >= CLEAR_BOARD || tried.length === PLACES || now() > until) break;
     }
     return best;
   }
 
+  const now = () => performance.now();
   const countClear = (reading) => reading.stateSure.filter((sure) => sure >= CLEAR).length;
 
   function cornersOf({ x0, y0, pitch }) {
@@ -1614,12 +1622,12 @@ self.onmessage = (event) => {
    * a few percent away from the board, with a wrong cell size, or a whole row off. If the
    * cells do not read clearly, try what is around and keep the grid where most of them do.
    */
-  function settle(image, grid, sizes = SETTLE_SIZES, [steps, size] = SETTLE_REACH) {
+  function settle(image, grid, { sizes = SETTLE_SIZES, reach: [steps, size] = SETTLE_REACH, until = Infinity } = {}) {
     const clarity = (at, only) => readBoard(image, cornersOf(at), only).stateSure.reduce((sum, sure) => sum + sure, 0);
     const moved = ({ x0, y0, pitch }, dx, dy) => ({ x0: x0 + dx * pitch, y0: y0 + dy * pitch, pitch });
     const around = (from, reach, step, only) => {
-      let found = { value: -1 };
-      for (let dy = -reach; dy <= reach; dy++) {
+      let found = { value: -1, at: from };
+      for (let dy = -reach; dy <= reach && now() < until; dy++) {
         for (let dx = -reach; dx <= reach; dx++) {
           const at = moved(from, dx * step, dy * step);
           const value = clarity(at, only);
@@ -1634,7 +1642,7 @@ self.onmessage = (event) => {
     const enough = S.CELLS - 1;
     let best = { value: clarity(grid), at: grid };
     for (const change of sizes) {
-      if (best.value > enough) return cornersOf(best.at);
+      if (best.value > enough || now() > until) return cornersOf(best.at);
       // Grow or shrink around the middle of the board.
       const pitch = grid.pitch * (1 + change);
       const from = { x0: grid.x0 - change * grid.pitch * 2.96, y0: grid.y0 - change * grid.pitch * 2.46, pitch };
@@ -1642,7 +1650,7 @@ self.onmessage = (event) => {
       if (found.value > best.value) best = found;
     }
     for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-      if (best.value > enough || best.value < S.CELLS / 2) break;
+      if (best.value > enough || best.value < S.CELLS / 2 || now() > until) break;
       const found = around(moved(best.at, dx, dy), 1, size / 2);
       if (found.value > best.value) best = found;
     }
@@ -1652,7 +1660,7 @@ self.onmessage = (event) => {
   /** A grid that was good enough for closed cells may be a little off for opened ones. */
   function improve(image, corners) {
     const [[x0, y0], [x1]] = corners;
-    return settle(image, { x0, y0, pitch: (x1 - x0) / (5 + CELL_TO_PITCH) }, [0, 0.01, -0.01, 0.02, -0.02], [2, 0.01]);
+    return settle(image, { x0, y0, pitch: (x1 - x0) / (5 + CELL_TO_PITCH) }, { sizes: [0, 0.01, -0.01, 0.02, -0.02], reach: [2, 0.01] });
   }
 
   /** Nudge the grid so that its lines sit on the strongest edges of the full-size picture. */
@@ -1885,6 +1893,7 @@ self.onmessage = (event) => {
     let result = null;
     let held = -1;
     let misplaced = false;
+    let offGrid = false; // found, but the cells do not read clearly
 
     async function open(blob) {
       let bitmap;
@@ -1907,9 +1916,10 @@ self.onmessage = (event) => {
     }
 
     function find() {
-      const found = locate(image);
+      const found = locate(image, DIALOG_SEARCH_MS);
       const { width: w, height: h } = canvas;
       misplaced = !found;
+      offGrid = Boolean(found) && found.clear < CLEAR_BOARD;
       corners = found ? found.corners : [[w * 0.3, h * 0.2], [w * 0.7, h * 0.2], [w * 0.7, h * 0.8], [w * 0.3, h * 0.8]];
       read();
     }
@@ -1917,12 +1927,12 @@ self.onmessage = (event) => {
     function read() {
       result = readBoard(image, corners);
       const position = S.analyze(result.cells);
-      const doubtful = result.sure.map((s) => s < UNSURE_BELOW);
+      const unclear = result.sure.map((s) => s < UNSURE_BELOW);
       if (position.status === 'conflict') {
-        for (const suspect of S.findSuspects(result.cells)) if (suspect.share >= 0.5) doubtful[suspect.cell] = true;
+        for (const suspect of S.findSuspects(result.cells)) if (suspect.share >= 0.5) unclear[suspect.cell] = true;
       }
       preview.innerHTML = result.cells
-        .map((code, i) => `<span class="${cellClass(code)}${doubtful[i] ? ' unsure' : ''}">${cellHtml(code)}</span>`)
+        .map((code, i) => `<span class="${cellClass(code)}${unclear[i] ? ' unsure' : ''}">${cellHtml(code)}</span>`)
         .join('');
       if (misplaced) {
         verdict.textContent = 'Поле само не нашлось. Перетащите четыре угла на углы поля, и карта прочитается снова.';
@@ -1931,8 +1941,9 @@ self.onmessage = (event) => {
       }
       const cellSize = ((corners[1][0] - corners[0][0]) / (5 + CELL_TO_PITCH)) * CELL_TO_PITCH;
       const opened = result.cells.filter(Boolean).length;
-      const unsure = doubtful.filter(Boolean).length;
+      const unsure = unclear.filter(Boolean).length;
       verdict.textContent =
+        (offGrid ? 'Сетка могла лечь мимо клеток, проверьте углы. ' : '') +
         (position.status === 'conflict' ? 'Такой карты не бывает: сверьте клетки и углы сетки. ' : '') +
         (cellSize < SMALL_CELL ? 'Снимок мелкий, цвета границ могли прочитаться неверно. ' : '') +
         `Открыто клеток: ${opened}. ` +
@@ -1991,6 +2002,7 @@ self.onmessage = (event) => {
       if (held < 0) return;
       held = -1;
       misplaced = false;
+      offGrid = false;
       read();
     };
     canvas.addEventListener('pointerup', release);
@@ -2116,8 +2128,12 @@ self.onmessage = (event) => {
       if (visible && !closing) return (last = reading);
       if (!closing && now < searchAfter) return null;
 
-      searchAfter = now + SEARCH_MS;
+      const started = performance.now();
       const found = I.locate(image);
+      // Something like an inventory takes long to rule out. Rest twice that, the game needs
+      // the processor too.
+      const took = performance.now() - started;
+      searchAfter = now + took + Math.max(SEARCH_MS, 2 * took);
       const fresh = found && scan(image, found.corners);
       // A failed search is no reason to doubt a board that reads well where it was.
       if (!fresh || fresh.clear < CLEAR_BOARD) return closing ? (last = reading) : null;
@@ -2137,7 +2153,7 @@ self.onmessage = (event) => {
   const openedIn = (cells) => cells.map((code, i) => (code ? i : -1)).filter((i) => i >= 0);
 
   /** left: cells of a finished card the player already left but the game may still show. */
-  function createSession(left = null) {
+  function createSession(left = null, own = null, cells = null) {
     let runs; // per cell: what was read last and how many times in a row
     let seen; // this card's cells the screen has shown opened
     let manual; // cells the player set by hand, null where they did not
@@ -2153,6 +2169,10 @@ self.onmessage = (event) => {
     };
     stopRuns();
     newCard();
+    if (own && cells) {
+      manual = cells.map((code, i) => (code && own[i] ? code : null));
+      seen = manual.map(Boolean);
+    }
 
     const believed = ({ value, n }) =>
       value === null ? null : n >= (value === 0 ? TO_CLOSE : value === UNREADABLE ? TO_ASK : TO_OPEN) ? value : null;
@@ -2235,10 +2255,11 @@ self.onmessage = (event) => {
     return {
       observe,
       /** The player entered, cleared or undid something on the same card. */
-      playerChanged(before, after) {
+      playerChanged(before, after, undone = false) {
         after.forEach((code, i) => {
           if (code === before[i]) return;
-          manual[i] = code;
+          // Undo takes an entry back; it does not say that the cell is closed.
+          manual[i] = undone && !code ? null : code;
           early[i] = false;
           runs[i] = { value: null, n: 0 };
         });
@@ -2252,6 +2273,7 @@ self.onmessage = (event) => {
         newCard();
         stopRuns();
       },
+      own: () => manual.slice(),
       /** After a pause: the same card and corrections, but anything may have happened. */
       resume(cells) {
         stopRuns();
@@ -2341,7 +2363,7 @@ self.onmessage = (event) => {
       });
       video.srcObject = stream;
       video.play().catch(() => {});
-      session = createSession(page.left());
+      session = createSession(page.left(), page.own(), page.cells());
       paused = false;
       everSeen = false;
       const url = URL.createObjectURL(new Blob([workerSource()], { type: 'text/javascript' }));
@@ -2476,12 +2498,13 @@ self.onmessage = (event) => {
 
     return {
       mirror,
-      playerChanged: (before, after) => { if (session) session.playerChanged(before, after); },
+      own: () => session && session.own(),
+      playerChanged: (before, after, undone) => { if (session) session.playerChanged(before, after, undone); },
       playerLeft: (cells, finished) => { if (session) session.playerLeft(cells, finished); },
       /** Undo brought back another card, so the page and the screen disagree on purpose. */
       playerReturned: () => {
         if (!session) return;
-        session = createSession(page.left());
+        session = createSession(page.left(), page.own(), page.cells());
         if (!paused) pause(true, 'На паузе: вы вернули прошлую карту.');
       },
     };
@@ -2581,12 +2604,13 @@ self.postMessage({ type: 'want' });
   const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   /**
-   * closedAt: openings when the 4th case was found. paid: the cells behind that number, kept
-   * apart because the game then reveals the rest. left: the finished card before this one,
-   * which the game may still be showing.
+   * closedAt: openings when the 4th case was found. paid: the cells opened just before the
+   * game revealed the rest. closing: the 4 cases and the count that go together. own: the
+   * cells the player set by hand while the screen was watched. left: the finished card before
+   * this one, which the game may still be showing.
    */
   function newCard(mode) {
-    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false, paid: null, left: null };
+    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false, paid: null, closing: null, own: null, left: null };
   }
 
   function load() {
@@ -2606,6 +2630,7 @@ self.postMessage({ type: 'want' });
   }
 
   function save() {
+    state.card.own = (live && live.own()) || state.card.own;
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
     } catch {
@@ -2708,30 +2733,32 @@ self.postMessage({ type: 'want' });
     const { card, history } = state;
     const at = history.findIndex((e) => e.id === card.id);
     if (position.status !== 'done') {
-      const revealed = openings + doubts.length === S.CELLS;
       // A mistake among the revealed cells does not reopen a card that was closed.
-      if (position.status === 'conflict' && card.closedAt !== null && cellsWith(S.ITEM_CASE).length >= S.CASES) return;
-      if (card.closedAt !== null && !revealed) card.paid = null;
+      const found = cellsWith(S.ITEM_CASE).length;
+      const revealed = card.paid || openings + doubts.length === S.CELLS;
+      if (position.status === 'conflict' && card.closedAt !== null && (found === S.CASES || (found > S.CASES && revealed))) return;
       card.closedAt = null;
       if (at >= 0) history.splice(at, 1);
       return;
     }
     // Cells added after the 4th case are records for the history, not embers.
-    if (card.closedAt === null) {
-      if (!card.paid) card.paid = openedOnScreen();
-      card.closedAt = window.SnowLive.paidOpenings(card.paid, cellsWith(S.ITEM_CASE));
-      if (card.closedAt === null) {
-        card.countUnknown = true;
-        card.closedAt = openings;
-      }
+    // The same 4 cases after a slip was put right mean the same closing; another 4 mean that
+    // the earlier closing was a mistake.
+    const cases = cellsWith(S.ITEM_CASE);
+    if (!card.closing && card.closedAt !== null) card.closing = { cases, count: card.closedAt }; // saved by an older version
+    if (!card.closing || card.closing.cases.join() !== cases.join()) {
+      const count = window.SnowLive.paidOpenings(card.paid || openedOnScreen(), cases);
+      if (count === null) card.countUnknown = true;
+      card.closing = { cases, count: count === null ? openings : count };
     }
+    card.closedAt = card.closing.count;
     const entry = {
       id: card.id,
       mode: card.mode,
       date: card.started,
       openings: card.countUnknown ? null : card.closedAt,
       expected: card.expected,
-      cases: cellsWith(S.ITEM_CASE),
+      cases,
       reds: cellsWith(S.ITEM_RED),
     };
     if (at >= 0) history[at] = entry;
@@ -2783,10 +2810,17 @@ self.postMessage({ type: 'want' });
     if (!state.undo.length) return;
     const left = state.card;
     state.card = state.undo.pop();
-    if (live && left.id === state.card.id) live.playerChanged(left.cells, state.card.cells);
+    if (live && left.id === state.card.id) live.playerChanged(left.cells, state.card.cells, true);
     else if (live) live.playerReturned();
     hideToast();
     think();
+  }
+
+  /** Back to that card, however many cells were entered on the one after it. */
+  function bringBack(id) {
+    if (!state.undo.some((card) => card.id === id)) return;
+    while (state.undo[state.undo.length - 1].id !== id) state.undo.pop();
+    undo();
   }
 
   function freshCard(cells) {
@@ -2798,6 +2832,7 @@ self.postMessage({ type: 'want' });
     const started = state.card.cells.some(Boolean);
     const finished = state.card.closedAt !== null;
     const unfinished = started && !finished;
+    const { id } = state.card;
     if (started) pushUndo();
     const left = finished ? state.card.cells : state.card.left;
     state.card = newCard(state.card.mode);
@@ -2811,7 +2846,7 @@ self.postMessage({ type: 'want' });
       state.card.countUnknown = S.analyze(cells, state.settings.redItems).status === 'done';
     }
     think();
-    if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', undo);
+    if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', () => bringBack(id));
   }
 
   /**
@@ -2825,7 +2860,7 @@ self.postMessage({ type: 'want' });
     // Many cells at once means the game is revealing the card. It may do so before the
     // 4th case is read, so what was paid for is written down now.
     const revealing = revealed ? added > 1 : added > 2 && !gap && position.found + doubts.length >= S.CASES - 1;
-    if (revealing && !card.paid && position.status !== 'done') card.paid = gap ? [] : openedOnScreen();
+    if (revealing && !card.paid) card.paid = gap ? [] : openedOnScreen();
     card.left = null;
     card.cells = cells;
     think();
@@ -3238,6 +3273,7 @@ self.postMessage({ type: 'want' });
       accept: () => { state.settings.liveAccepted = true; save(); },
       cells: () => state.card.cells,
       left: () => state.card.left,
+      own: () => state.card.own,
       update: updateFromScreen,
       fresh: startCard,
       setDoubts,

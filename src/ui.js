@@ -60,12 +60,13 @@
   const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   /**
-   * closedAt: openings when the 4th case was found. paid: the cells behind that number, kept
-   * apart because the game then reveals the rest. left: the finished card before this one,
-   * which the game may still be showing.
+   * closedAt: openings when the 4th case was found. paid: the cells opened just before the
+   * game revealed the rest. closing: the 4 cases and the count that go together. own: the
+   * cells the player set by hand while the screen was watched. left: the finished card before
+   * this one, which the game may still be showing.
    */
   function newCard(mode) {
-    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false, paid: null, left: null };
+    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null, countUnknown: false, paid: null, closing: null, own: null, left: null };
   }
 
   function load() {
@@ -85,6 +86,7 @@
   }
 
   function save() {
+    state.card.own = (live && live.own()) || state.card.own;
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
     } catch {
@@ -187,30 +189,32 @@
     const { card, history } = state;
     const at = history.findIndex((e) => e.id === card.id);
     if (position.status !== 'done') {
-      const revealed = openings + doubts.length === S.CELLS;
       // A mistake among the revealed cells does not reopen a card that was closed.
-      if (position.status === 'conflict' && card.closedAt !== null && cellsWith(S.ITEM_CASE).length >= S.CASES) return;
-      if (card.closedAt !== null && !revealed) card.paid = null;
+      const found = cellsWith(S.ITEM_CASE).length;
+      const revealed = card.paid || openings + doubts.length === S.CELLS;
+      if (position.status === 'conflict' && card.closedAt !== null && (found === S.CASES || (found > S.CASES && revealed))) return;
       card.closedAt = null;
       if (at >= 0) history.splice(at, 1);
       return;
     }
     // Cells added after the 4th case are records for the history, not embers.
-    if (card.closedAt === null) {
-      if (!card.paid) card.paid = openedOnScreen();
-      card.closedAt = window.SnowLive.paidOpenings(card.paid, cellsWith(S.ITEM_CASE));
-      if (card.closedAt === null) {
-        card.countUnknown = true;
-        card.closedAt = openings;
-      }
+    // The same 4 cases after a slip was put right mean the same closing; another 4 mean that
+    // the earlier closing was a mistake.
+    const cases = cellsWith(S.ITEM_CASE);
+    if (!card.closing && card.closedAt !== null) card.closing = { cases, count: card.closedAt }; // saved by an older version
+    if (!card.closing || card.closing.cases.join() !== cases.join()) {
+      const count = window.SnowLive.paidOpenings(card.paid || openedOnScreen(), cases);
+      if (count === null) card.countUnknown = true;
+      card.closing = { cases, count: count === null ? openings : count };
     }
+    card.closedAt = card.closing.count;
     const entry = {
       id: card.id,
       mode: card.mode,
       date: card.started,
       openings: card.countUnknown ? null : card.closedAt,
       expected: card.expected,
-      cases: cellsWith(S.ITEM_CASE),
+      cases,
       reds: cellsWith(S.ITEM_RED),
     };
     if (at >= 0) history[at] = entry;
@@ -262,10 +266,17 @@
     if (!state.undo.length) return;
     const left = state.card;
     state.card = state.undo.pop();
-    if (live && left.id === state.card.id) live.playerChanged(left.cells, state.card.cells);
+    if (live && left.id === state.card.id) live.playerChanged(left.cells, state.card.cells, true);
     else if (live) live.playerReturned();
     hideToast();
     think();
+  }
+
+  /** Back to that card, however many cells were entered on the one after it. */
+  function bringBack(id) {
+    if (!state.undo.some((card) => card.id === id)) return;
+    while (state.undo[state.undo.length - 1].id !== id) state.undo.pop();
+    undo();
   }
 
   function freshCard(cells) {
@@ -277,6 +288,7 @@
     const started = state.card.cells.some(Boolean);
     const finished = state.card.closedAt !== null;
     const unfinished = started && !finished;
+    const { id } = state.card;
     if (started) pushUndo();
     const left = finished ? state.card.cells : state.card.left;
     state.card = newCard(state.card.mode);
@@ -290,7 +302,7 @@
       state.card.countUnknown = S.analyze(cells, state.settings.redItems).status === 'done';
     }
     think();
-    if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', undo);
+    if (unfinished) toast('Прошлая карта не закрыта, в истории её нет.', 'Вернуть', () => bringBack(id));
   }
 
   /**
@@ -304,7 +316,7 @@
     // Many cells at once means the game is revealing the card. It may do so before the
     // 4th case is read, so what was paid for is written down now.
     const revealing = revealed ? added > 1 : added > 2 && !gap && position.found + doubts.length >= S.CASES - 1;
-    if (revealing && !card.paid && position.status !== 'done') card.paid = gap ? [] : openedOnScreen();
+    if (revealing && !card.paid) card.paid = gap ? [] : openedOnScreen();
     card.left = null;
     card.cells = cells;
     think();
@@ -717,6 +729,7 @@
       accept: () => { state.settings.liveAccepted = true; save(); },
       cells: () => state.card.cells,
       left: () => state.card.left,
+      own: () => state.card.own,
       update: updateFromScreen,
       fresh: startCard,
       setDoubts,

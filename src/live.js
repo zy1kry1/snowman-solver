@@ -72,8 +72,12 @@
       if (visible && !closing) return (last = reading);
       if (!closing && now < searchAfter) return null;
 
-      searchAfter = now + SEARCH_MS;
+      const started = performance.now();
       const found = I.locate(image);
+      // Something like an inventory takes long to rule out. Rest twice that, the game needs
+      // the processor too.
+      const took = performance.now() - started;
+      searchAfter = now + took + Math.max(SEARCH_MS, 2 * took);
       const fresh = found && scan(image, found.corners);
       // A failed search is no reason to doubt a board that reads well where it was.
       if (!fresh || fresh.clear < CLEAR_BOARD) return closing ? (last = reading) : null;
@@ -93,7 +97,7 @@
   const openedIn = (cells) => cells.map((code, i) => (code ? i : -1)).filter((i) => i >= 0);
 
   /** left: cells of a finished card the player already left but the game may still show. */
-  function createSession(left = null) {
+  function createSession(left = null, own = null, cells = null) {
     let runs; // per cell: what was read last and how many times in a row
     let seen; // this card's cells the screen has shown opened
     let manual; // cells the player set by hand, null where they did not
@@ -109,6 +113,10 @@
     };
     stopRuns();
     newCard();
+    if (own && cells) {
+      manual = cells.map((code, i) => (code && own[i] ? code : null));
+      seen = manual.map(Boolean);
+    }
 
     const believed = ({ value, n }) =>
       value === null ? null : n >= (value === 0 ? TO_CLOSE : value === UNREADABLE ? TO_ASK : TO_OPEN) ? value : null;
@@ -191,10 +199,11 @@
     return {
       observe,
       /** The player entered, cleared or undid something on the same card. */
-      playerChanged(before, after) {
+      playerChanged(before, after, undone = false) {
         after.forEach((code, i) => {
           if (code === before[i]) return;
-          manual[i] = code;
+          // Undo takes an entry back; it does not say that the cell is closed.
+          manual[i] = undone && !code ? null : code;
           early[i] = false;
           runs[i] = { value: null, n: 0 };
         });
@@ -208,6 +217,7 @@
         newCard();
         stopRuns();
       },
+      own: () => manual.slice(),
       /** After a pause: the same card and corrections, but anything may have happened. */
       resume(cells) {
         stopRuns();
@@ -297,7 +307,7 @@
       });
       video.srcObject = stream;
       video.play().catch(() => {});
-      session = createSession(page.left());
+      session = createSession(page.left(), page.own(), page.cells());
       paused = false;
       everSeen = false;
       const url = URL.createObjectURL(new Blob([workerSource()], { type: 'text/javascript' }));
@@ -432,12 +442,13 @@
 
     return {
       mirror,
-      playerChanged: (before, after) => { if (session) session.playerChanged(before, after); },
+      own: () => session && session.own(),
+      playerChanged: (before, after, undone) => { if (session) session.playerChanged(before, after, undone); },
       playerLeft: (cells, finished) => { if (session) session.playerLeft(cells, finished); },
       /** Undo brought back another card, so the page and the screen disagree on purpose. */
       playerReturned: () => {
         if (!session) return;
-        session = createSession(page.left());
+        session = createSession(page.left(), page.own(), page.cells());
         if (!paused) pause(true, 'На паузе: вы вернули прошлую карту.');
       },
     };

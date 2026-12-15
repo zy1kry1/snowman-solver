@@ -19,8 +19,6 @@
   // 2026 screenshots score 32 to 66; pictures without a 2026 board stayed below 34 and
   // read as nonsense. Below this the player places the corners by hand.
   const BOARD_SCORE = 25;
-  // From here on it is worth checking the places next to the best one, see settle().
-  const LIKELY_SCORE = 35;
   // How alike the four sides of a cell's frame have to be, see ring().
   const EVEN_FROM = 0.1;
   const EVEN_FULL = 0.4;
@@ -34,6 +32,8 @@
   const CLEAR_BOARD = 28;
   // A shared desktop may show another board, such as this page, so more than one place is tried.
   const PLACES = 3;
+  // The dialog searches on the page itself, which does not respond meanwhile.
+  const DIALOG_SEARCH_MS = 1500;
   // Reading was reliable from about 60 px per cell; smaller pictures get a warning.
   const SMALL_CELL = 60;
 
@@ -99,7 +99,7 @@
    * the board: top left, top right, bottom right, bottom left. Axis-aligned; the player can
    * drag them for a tilted photo.
    */
-  function locate(image) {
+  function locate(image, limit = Infinity) {
     const { gray, width, height, scale } = shrink(image);
     // Running sums of edge strength, so one grid line costs one subtraction.
     // Strength is capped: a long faint cell edge should beat a short bright one.
@@ -174,6 +174,10 @@
     rough.sort((p, q) => q.score - p.score);
 
     // Fine search on the full picture around the rough answers, the strongest first.
+    // A tilted or stretched picture never reads clearly, and what settle() makes of it may be
+    // a whole row off, so its answer counts only when it is a clear board.
+    const until = now() + limit;
+    const at = (corners, score) => ({ corners, score, clear: countClear(readBoard(image, corners)) });
     let best = null;
     const tried = [];
     for (const place of rough) {
@@ -181,14 +185,18 @@
       if (tried.some((m) => Math.hypot(m[0] - middle[0], m[1] - middle[1]) < place.pitch * 1.5)) continue;
       tried.push(middle);
       const fine = refine(image, place.x0 * scale, place.y0 * scale, place.pitch * scale, scale);
-      const corners = place.score < LIKELY_SCORE ? cornersOf(fine) : settle(image, fine);
-      const found = { corners, score: place.score, clear: countClear(readBoard(image, corners)) };
+      let found = at(cornersOf(fine), place.score);
+      if (found.clear < S.CELLS) {
+        const better = at(settle(image, fine, { until }), place.score);
+        if (better.clear >= CLEAR_BOARD) found = better;
+      }
       if (!best || found.clear >= CLEAR_BOARD) best = found;
-      if (found.clear >= CLEAR_BOARD || tried.length === PLACES) break;
+      if (found.clear >= CLEAR_BOARD || tried.length === PLACES || now() > until) break;
     }
     return best;
   }
 
+  const now = () => performance.now();
   const countClear = (reading) => reading.stateSure.filter((sure) => sure >= CLEAR).length;
 
   function cornersOf({ x0, y0, pitch }) {
@@ -202,12 +210,12 @@
    * a few percent away from the board, with a wrong cell size, or a whole row off. If the
    * cells do not read clearly, try what is around and keep the grid where most of them do.
    */
-  function settle(image, grid, sizes = SETTLE_SIZES, [steps, size] = SETTLE_REACH) {
+  function settle(image, grid, { sizes = SETTLE_SIZES, reach: [steps, size] = SETTLE_REACH, until = Infinity } = {}) {
     const clarity = (at, only) => readBoard(image, cornersOf(at), only).stateSure.reduce((sum, sure) => sum + sure, 0);
     const moved = ({ x0, y0, pitch }, dx, dy) => ({ x0: x0 + dx * pitch, y0: y0 + dy * pitch, pitch });
     const around = (from, reach, step, only) => {
-      let found = { value: -1 };
-      for (let dy = -reach; dy <= reach; dy++) {
+      let found = { value: -1, at: from };
+      for (let dy = -reach; dy <= reach && now() < until; dy++) {
         for (let dx = -reach; dx <= reach; dx++) {
           const at = moved(from, dx * step, dy * step);
           const value = clarity(at, only);
@@ -222,7 +230,7 @@
     const enough = S.CELLS - 1;
     let best = { value: clarity(grid), at: grid };
     for (const change of sizes) {
-      if (best.value > enough) return cornersOf(best.at);
+      if (best.value > enough || now() > until) return cornersOf(best.at);
       // Grow or shrink around the middle of the board.
       const pitch = grid.pitch * (1 + change);
       const from = { x0: grid.x0 - change * grid.pitch * 2.96, y0: grid.y0 - change * grid.pitch * 2.46, pitch };
@@ -230,7 +238,7 @@
       if (found.value > best.value) best = found;
     }
     for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-      if (best.value > enough || best.value < S.CELLS / 2) break;
+      if (best.value > enough || best.value < S.CELLS / 2 || now() > until) break;
       const found = around(moved(best.at, dx, dy), 1, size / 2);
       if (found.value > best.value) best = found;
     }
@@ -240,7 +248,7 @@
   /** A grid that was good enough for closed cells may be a little off for opened ones. */
   function improve(image, corners) {
     const [[x0, y0], [x1]] = corners;
-    return settle(image, { x0, y0, pitch: (x1 - x0) / (5 + CELL_TO_PITCH) }, [0, 0.01, -0.01, 0.02, -0.02], [2, 0.01]);
+    return settle(image, { x0, y0, pitch: (x1 - x0) / (5 + CELL_TO_PITCH) }, { sizes: [0, 0.01, -0.01, 0.02, -0.02], reach: [2, 0.01] });
   }
 
   /** Nudge the grid so that its lines sit on the strongest edges of the full-size picture. */
@@ -473,6 +481,7 @@
     let result = null;
     let held = -1;
     let misplaced = false;
+    let offGrid = false; // found, but the cells do not read clearly
 
     async function open(blob) {
       let bitmap;
@@ -495,9 +504,10 @@
     }
 
     function find() {
-      const found = locate(image);
+      const found = locate(image, DIALOG_SEARCH_MS);
       const { width: w, height: h } = canvas;
       misplaced = !found;
+      offGrid = Boolean(found) && found.clear < CLEAR_BOARD;
       corners = found ? found.corners : [[w * 0.3, h * 0.2], [w * 0.7, h * 0.2], [w * 0.7, h * 0.8], [w * 0.3, h * 0.8]];
       read();
     }
@@ -505,12 +515,12 @@
     function read() {
       result = readBoard(image, corners);
       const position = S.analyze(result.cells);
-      const doubtful = result.sure.map((s) => s < UNSURE_BELOW);
+      const unclear = result.sure.map((s) => s < UNSURE_BELOW);
       if (position.status === 'conflict') {
-        for (const suspect of S.findSuspects(result.cells)) if (suspect.share >= 0.5) doubtful[suspect.cell] = true;
+        for (const suspect of S.findSuspects(result.cells)) if (suspect.share >= 0.5) unclear[suspect.cell] = true;
       }
       preview.innerHTML = result.cells
-        .map((code, i) => `<span class="${cellClass(code)}${doubtful[i] ? ' unsure' : ''}">${cellHtml(code)}</span>`)
+        .map((code, i) => `<span class="${cellClass(code)}${unclear[i] ? ' unsure' : ''}">${cellHtml(code)}</span>`)
         .join('');
       if (misplaced) {
         verdict.textContent = 'Поле само не нашлось. Перетащите четыре угла на углы поля, и карта прочитается снова.';
@@ -519,8 +529,9 @@
       }
       const cellSize = ((corners[1][0] - corners[0][0]) / (5 + CELL_TO_PITCH)) * CELL_TO_PITCH;
       const opened = result.cells.filter(Boolean).length;
-      const unsure = doubtful.filter(Boolean).length;
+      const unsure = unclear.filter(Boolean).length;
       verdict.textContent =
+        (offGrid ? 'Сетка могла лечь мимо клеток, проверьте углы. ' : '') +
         (position.status === 'conflict' ? 'Такой карты не бывает: сверьте клетки и углы сетки. ' : '') +
         (cellSize < SMALL_CELL ? 'Снимок мелкий, цвета границ могли прочитаться неверно. ' : '') +
         `Открыто клеток: ${opened}. ` +
@@ -579,6 +590,7 @@
       if (held < 0) return;
       held = -1;
       misplaced = false;
+      offGrid = false;
       read();
     };
     canvas.addEventListener('pointerup', release);
