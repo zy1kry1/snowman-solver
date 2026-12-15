@@ -208,6 +208,20 @@ button { cursor: pointer; }
 .live-bar[data-tone='seen'] .live-dot { background: var(--ice); border-color: var(--ice); }
 .live-bar[data-tone='lost'] .live-dot { background: var(--warn); border-color: var(--warn); }
 
+.test-mark {
+  flex: none;
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: middle;
+}
+@media (max-width: 499px) { .live-bar .test-mark { display: none; } }
+
 html.live .pda {
   --cell-size: min(calc((100vw - 54px) / 6), calc((100dvh - 386px) / 5), 74px);
   grid-template-areas: 'bar' 'live' 'hint' 'board' 'pad' 'stats' 'side' 'foot';
@@ -481,7 +495,7 @@ html.live .pda {
 .side section + section { margin-top: 16px; }
 @media (min-width: 860px) { .side section + section { margin-top: 0; } }
 .side p { margin: 4px 0; max-width: 60ch; }
-.side .dim { color: var(--text-dim); font-size: 13px; }
+.side .dim, dialog .dim { color: var(--text-dim); font-size: 13px; }
 
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
 .field select { background: var(--cell); border: 1px solid var(--cell-edge); border-radius: 5px; padding: 5px 6px; }

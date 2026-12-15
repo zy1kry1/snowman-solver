@@ -1,4 +1,4 @@
-// Watching the game window (experimental). The player picks the window in the browser's own
+// Watching the game window (marked as a test on the page). The player picks the window in the browser's own
 // dialog; frames are read in a worker on this page and never leave it. Nothing is ever sent
 // to the game.
 //
@@ -240,7 +240,8 @@
     }
 
     dialog.innerHTML = `
-      <h2 id="live-title">Слежение за экраном <small>опыт</small></h2>
+      <h2 id="live-title">Слежение за экраном <span class="test-mark">тест</span></h2>
+      <p>Функция проверена только на снимках игры, не в самой игре. Сверяйте отмеченное с картой.</p>
       <p>Выберите окно игры, и страница сама отметит открытые клетки. Картинка читается в браузере и никуда не отправляется. Открываете клетки только вы.</p>
       <p><b>EXBO этого не разрешала.</b> Про похожую программу для аукциона её сотрудник написал, что по сути она не запрещена, но возможен бан по пункту 4.1.5, и лучше так не делать. Про лотерею ответа нет. Риск для аккаунта ваш.</p>
       <p class="dim">Игру переключите в окно без рамки: в полноэкранном режиме кадр может быть чёрным.</p>
@@ -250,6 +251,7 @@
       </div>`;
     bar.innerHTML = `
       <span class="live-dot" aria-hidden="true"></span>
+      <span class="test-mark">тест</span>
       <span class="live-text" role="status"></span>
       <button type="button" data-act="window">Окошко</button>
       <button type="button" data-act="pause"></button>

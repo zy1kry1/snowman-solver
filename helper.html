@@ -218,6 +218,20 @@ button { cursor: pointer; }
 .live-bar[data-tone='seen'] .live-dot { background: var(--ice); border-color: var(--ice); }
 .live-bar[data-tone='lost'] .live-dot { background: var(--warn); border-color: var(--warn); }
 
+.test-mark {
+  flex: none;
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: middle;
+}
+@media (max-width: 499px) { .live-bar .test-mark { display: none; } }
+
 html.live .pda {
   --cell-size: min(calc((100vw - 54px) / 6), calc((100dvh - 386px) / 5), 74px);
   grid-template-areas: 'bar' 'live' 'hint' 'board' 'pad' 'stats' 'side' 'foot';
@@ -491,7 +505,7 @@ html.live .pda {
 .side section + section { margin-top: 16px; }
 @media (min-width: 860px) { .side section + section { margin-top: 0; } }
 .side p { margin: 4px 0; max-width: 60ch; }
-.side .dim { color: var(--text-dim); font-size: 13px; }
+.side .dim, dialog .dim { color: var(--text-dim); font-size: 13px; }
 
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
 .field select { background: var(--cell); border: 1px solid var(--cell-edge); border-radius: 5px; padding: 5px 6px; }
@@ -724,7 +738,7 @@ dialog.import::backdrop { background: rgba(5, 10, 14, 0.7); }
     </div>
     <div class="row-buttons">
       <button type="button" id="import-open">Снимок экрана (бета)</button>
-      <button type="button" id="live-open">Следить за экраном (опыт)</button>
+      <button type="button" id="live-open">Следить за экраном <span class="test-mark">тест</span></button>
     </div>
     <p class="dim">Вставьте снимок экрана через Ctrl+V или перетащите его на страницу. Снимок обрабатывается в браузере и никуда не отправляется.</p>
     </section>
@@ -2028,7 +2042,7 @@ self.onmessage = (event) => {
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
 <script id="live-src">
-// Watching the game window (experimental). The player picks the window in the browser's own
+// Watching the game window (marked as a test on the page). The player picks the window in the browser's own
 // dialog; frames are read in a worker on this page and never leave it. Nothing is ever sent
 // to the game.
 //
@@ -2270,7 +2284,8 @@ self.onmessage = (event) => {
     }
 
     dialog.innerHTML = `
-      <h2 id="live-title">Слежение за экраном <small>опыт</small></h2>
+      <h2 id="live-title">Слежение за экраном <span class="test-mark">тест</span></h2>
+      <p>Функция проверена только на снимках игры, не в самой игре. Сверяйте отмеченное с картой.</p>
       <p>Выберите окно игры, и страница сама отметит открытые клетки. Картинка читается в браузере и никуда не отправляется. Открываете клетки только вы.</p>
       <p><b>EXBO этого не разрешала.</b> Про похожую программу для аукциона её сотрудник написал, что по сути она не запрещена, но возможен бан по пункту 4.1.5, и лучше так не делать. Про лотерею ответа нет. Риск для аккаунта ваш.</p>
       <p class="dim">Игру переключите в окно без рамки: в полноэкранном режиме кадр может быть чёрным.</p>
@@ -2280,6 +2295,7 @@ self.onmessage = (event) => {
       </div>`;
     bar.innerHTML = `
       <span class="live-dot" aria-hidden="true"></span>
+      <span class="test-mark">тест</span>
       <span class="live-text" role="status"></span>
       <button type="button" data-act="window">Окошко</button>
       <button type="button" data-act="pause"></button>
