@@ -1,917 +1,1943 @@
 <!DOCTYPE html>
-<html lang="ru">
+<!-- Built by scripts/build.js from src/. Edit the files in src/, not this one. -->
+<html lang="ru" data-theme="auto">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Snowman Solver - Решатель головоломки</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Неофициальный помощник для Лотереи Снеговика в STALZONE: подсказывает, какую клетку открыть.">
+<title>Снеговик: какую клетку открыть</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121b21'/%3E%3Crect x='7' y='7' width='18' height='18' rx='3' fill='%23ff8a30'/%3E%3Crect x='4' y='4' width='24' height='24' rx='5' fill='none' stroke='%238199a5' stroke-width='2' stroke-dasharray='3 3'/%3E%3C/svg%3E">
 <style>
-  :root {
-    --bg-color: #f9f9f9;
-    --text-color: #333;
-    --panel-bg: #fff;
-    --panel-border: #ccc;
-    --tile-bg: #ccc;
-    --tile-opened: #eee;
-    --gold-tile: gold;
-    --suggested-outline: #ff4444;
-    --button-bg: #4CAF50;
-    --button-text: white;
-    --shadow-color: rgba(0,0,0,0.2);
-    --hint-icon-color: #ff4444;
-    --clear-btn-bg: #ff9800;
-    --clear-btn-hover: #f57c00;
-  }
+/* Snowman's Lottery helper. A stalker PDA on a frozen night: cold and worn,
+   warm light only for the recommended cell and the cases found. */
 
-  [data-theme="dark"] {
-    --bg-color: #1a1a1a;
-    --text-color: #e0e0e0;
-    --panel-bg: #2d2d2d;
-    --panel-border: #444;
-    --tile-bg: #555;
-    --tile-opened: #3d3d3d;
-    --gold-tile: #ffd700;
-    --suggested-outline: #ff6b6b;
-    --button-bg: #45a049;
-    --button-text: #fff;
-    --shadow-color: rgba(0,0,0,0.5);
-    --hint-icon-color: #ff6b6b;
-    --clear-btn-bg: #ff9800;
-    --clear-btn-hover: #f57c00;
-  }
+:root {
+  --body: #121b21;
+  --screen: #18242c;
+  --screen-edge: #2b3d47;
+  --cell: #1f2e37;
+  --cell-edge: #3b525e;
+  --cell-open: #26353e;
+  --text: #d3e2e9;
+  --text-dim: #8199a5;
+  --ice: #8ccfea;
+  --ember: #ff8a30;
+  --ember-core: #ffd08a;
+  --ember-deep: #a63c0c;
+  --ember-ink: #2a1206;
+  --rare-bg: #5b2029;
+  --rare: #e0566a;
+  --dash-gray: #9aa7ad;
+  --dash-red: #e8586a;
+  --dash-orange: #d79a42;
+  --warn: #f2c94c;
+  --glow: 0 0 0 1px rgba(255, 208, 138, 0.55), 0 0 14px 2px rgba(255, 138, 48, 0.55), 0 0 34px 6px rgba(255, 110, 30, 0.22);
+  --noise-opacity: 0.07;
+  --radius: 7px;
+  --font: 'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', 'sans-serif-condensed', 'Arial Narrow', system-ui, sans-serif;
+  color-scheme: dark;
+}
 
-  body {
-    font-family: Arial, sans-serif;
-    margin: 0;
-    background: var(--bg-color);
-    color: var(--text-color);
-    transition: background-color 0.3s, color 0.3s;
-  }
+html[data-theme='light'] {
+  --body: #c9d6dc;
+  --screen: #e9f0f3;
+  --screen-edge: #9fb3bd;
+  --cell: #d6e1e6;
+  --cell-edge: #8ea3ad;
+  --cell-open: #f6f9fa;
+  --text: #13232b;
+  --text-dim: #4b616c;
+  --ice: #1a6a93;
+  --ember: #e8701a;
+  --ember-core: #ffc477;
+  --ember-deep: #9a3a08;
+  --ember-ink: #2a1206;
+  --rare-bg: #f1c3ca;
+  --rare: #a8253a;
+  --dash-gray: #6d7c84;
+  --dash-red: #c2273d;
+  --dash-orange: #a8650f;
+  --warn: #8a5a00;
+  --glow: 0 0 0 1px rgba(154, 58, 8, 0.6), 0 0 12px 1px rgba(232, 112, 26, 0.55);
+  --noise-opacity: 0.05;
+  color-scheme: light;
+}
 
-  .main-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin: 30px auto;
-    max-width: 900px;
-    position: relative;
-    padding: 0 20px;
+@media (prefers-color-scheme: light) {
+  html[data-theme='auto'] {
+    --body: #c9d6dc;
+    --screen: #e9f0f3;
+    --screen-edge: #9fb3bd;
+    --cell: #d6e1e6;
+    --cell-edge: #8ea3ad;
+    --cell-open: #f6f9fa;
+    --text: #13232b;
+    --text-dim: #4b616c;
+    --ice: #1a6a93;
+    --ember: #e8701a;
+    --ember-core: #ffc477;
+    --ember-deep: #9a3a08;
+    --rare-bg: #f1c3ca;
+    --rare: #a8253a;
+    --dash-gray: #6d7c84;
+    --dash-red: #c2273d;
+    --dash-orange: #a8650f;
+    --warn: #8a5a00;
+    --glow: 0 0 0 1px rgba(154, 58, 8, 0.6), 0 0 12px 1px rgba(232, 112, 26, 0.55);
+    --noise-opacity: 0.05;
+    color-scheme: light;
   }
+}
 
-  .header-controls {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: 100%;
-    margin-bottom: 20px;
-    flex-wrap: wrap;
-    gap: 15px;
-  }
+* { box-sizing: border-box; }
 
-  h1 {
-    margin: 0;
-    font-size: 24px;
-    text-align: center;
-  }
+html, body { margin: 0; height: 100%; }
 
-  .controls {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-  }
+body {
+  background: var(--body);
+  color: var(--text);
+  font-family: var(--font);
+  font-stretch: 87.5%;
+  font-size: 15px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-size-adjust: 100%;
+}
 
-  .theme-switch {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    padding: 8px 12px;
-    background: var(--panel-bg);
-    border: 1px solid var(--panel-border);
-    border-radius: 4px;
-    user-select: none;
-  }
+/* Worn casing: fine grain over everything. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--noise-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  z-index: 10;
+}
 
-  .theme-switch input {
-    display: none;
-  }
+button, select, input { font: inherit; color: inherit; }
 
-  .theme-switch span {
-    font-size: 18px;
-  }
+button { cursor: pointer; }
 
-  #container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    position: relative;
-    width: 100%;
-  }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
 
-  #board {
-    display: grid;
-    grid-template-columns: repeat(6, 70px);
-    grid-gap: 5px;
-    margin-bottom: 20px;
-    justify-content: center;
-  }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
 
-  .tile {
-    width: 70px;
-    height: 70px;
-    background: var(--tile-bg);
-    cursor: pointer;
-    position: relative;
-    user-select: none;
-    font-weight: bold;
-    font-size: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 4px;
-    transition: background-color 0.2s, transform 0.1s;
-  }
+/* --- The device ---------------------------------------------------------- */
 
-  .tile:hover {
-    transform: scale(1.05);
-  }
+.pda {
+  --cell-size: min(calc((100vw - 54px) / 6), calc((100dvh - 346px) / 5), 74px);
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 6px 8px 10px;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'bar' 'hint' 'board' 'pad' 'stats' 'side' 'foot';
+}
 
-  .opened {
-    background: var(--tile-opened);
-  }
+.bar { grid-area: bar; display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.hint { grid-area: hint; }
+.board-wrap { grid-area: board; }
+.outcomes { grid-area: pad; }
+.stats { grid-area: stats; }
+.side { grid-area: side; }
+.foot { grid-area: foot; }
 
-  .gold-tile {
-    background: var(--gold-tile) !important;
-  }
+/* --- Top bar ------------------------------------------------------------- */
 
-  .suggested {
-    outline: 3px solid var(--suggested-outline);
-    animation: pulse 2s infinite;
-  }
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--screen-edge);
+  border-radius: var(--radius);
+  background: var(--screen);
+  padding: 2px;
+}
 
-  @keyframes pulse {
-    0% { outline-color: var(--suggested-outline); }
-    50% { outline-color: rgba(255, 107, 107, 0.5); }
-    100% { outline-color: var(--suggested-outline); }
-  }
+.seg button {
+  border: 0;
+  background: none;
+  padding: 7px 8px;
+  border-radius: 5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
 
-  .hint-icon {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    font-size: 16px;
-    color: var(--hint-icon-color);
-  }
+.seg button[aria-checked='true'] {
+  background: var(--cell-open);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--cell-edge);
+}
 
-  #info {
-    margin-top: 10px;
-    font-size: 16px;
-    text-align: center;
-    min-height: 24px;
-    width: 100%;
-  }
+.tools { margin-left: auto; display: flex; gap: 4px; }
 
-  #panel {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 280px;
-    border: 1px solid var(--panel-border);
-    padding: 15px;
-    background: var(--panel-bg);
-    box-shadow: 0 0 10px var(--shadow-color);
-    z-index: 1000;
-    border-radius: 8px;
-  }
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  min-width: 36px;
+  height: 38px;
+  padding: 0 7px;
+  border: 1px solid var(--screen-edge);
+  border-radius: var(--radius);
+  background: var(--screen);
+}
 
-  #panel.hidden {
-    display: none;
-  }
+.tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.tool .label { display: none; }
 
-  #panel h2 {
-    font-size: 18px;
-    margin-top: 0;
-    margin-bottom: 15px;
-    color: var(--text-color);
-  }
+@media (min-width: 560px) {
+  .tool .label { display: inline; }
+}
 
-  #panel p {
-    margin: 0 0 15px 0;
-    color: var(--text-color);
-  }
+/* --- Hint line ------------------------------------------------------------ */
 
-  .radio-group {
-    margin-bottom: 15px;
-    font-size: 14px;
-  }
+.hint {
+  margin: 0;
+  min-height: 2.7em;
+  padding: 6px 10px;
+  border-left: 3px solid var(--screen-edge);
+  background: var(--screen);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  display: flex;
+  align-items: center;
+}
 
-  .radio-group label {
-    display: block;
-    margin-bottom: 8px;
-    cursor: pointer;
-    color: var(--text-color);
-  }
+.hint b { font-weight: 600; color: var(--text); }
+.hint .warm { color: var(--ember); font-weight: 600; }
+.hint[data-tone='rec'] { border-left-color: var(--ember); }
+.hint[data-tone='warn'] { border-left-color: var(--warn); }
+.hint[data-tone='done'] { border-left-color: var(--ember-core); }
 
-  .radio-group input[type="radio"] {
-    margin-right: 8px;
-  }
+.hint .better {
+  margin-left: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ice);
+  text-decoration: underline;
+}
 
-  #panel button {
-    margin-right: 10px;
-    padding: 8px 16px;
-    font-size: 14px;
-    cursor: pointer;
-    border: none;
-    border-radius: 4px;
-    background: var(--button-bg);
-    color: var(--button-text);
-    transition: opacity 0.2s;
-  }
+/* --- Board ---------------------------------------------------------------- */
 
-  #panel button:hover {
-    opacity: 0.9;
-  }
+.board-wrap {
+  display: grid;
+  grid-template-columns: 14px auto;
+  grid-template-rows: 14px auto;
+  gap: 3px;
+  justify-content: center;
+}
 
-  #cancel-btn {
-    background: #666;
-  }
+.cols, .rows { display: grid; gap: 4px; color: var(--text-dim); font-size: 11px; text-align: center; }
+.cols { grid-column: 2; grid-template-columns: repeat(6, var(--cell-size)); }
+.rows { grid-column: 1; grid-row: 2; grid-template-rows: repeat(5, var(--cell-size)); align-items: center; }
 
-  #clear-btn {
-    background: var(--clear-btn-bg);
-  }
+.board {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(6, var(--cell-size));
+  grid-template-rows: repeat(5, var(--cell-size));
+  gap: 4px;
+  padding: 0;
+  position: relative;
+}
 
-  #clear-btn:hover {
-    background: var(--clear-btn-hover);
-  }
+.cell {
+  position: relative;
+  width: var(--cell-size);
+  height: var(--cell-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--cell);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  transition: background-color 120ms ease;
+}
 
-  .panel-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 15px;
-  }
+.cell .frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.cell .frame rect { fill: none; stroke-width: 3; }
 
-  .panel-buttons button {
-    flex: 1;
-    min-width: 80px;
-  }
+/* Closed: the frame sits inside the cell, as in the game. */
+.cell.closed .frame rect { stroke: var(--cell-edge); stroke-dasharray: 2 5; }
+.cell.closed .pct { font-size: calc(var(--cell-size) * 0.3); font-weight: 600; letter-spacing: -0.02em; }
+.cell.closed .pct small { font-size: 0.55em; font-weight: 400; color: var(--text-dim); margin-left: 1px; }
+.cell .meter {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 14%;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--cell-edge) 60%, transparent);
+  overflow: hidden;
+}
+.cell .meter i { display: block; height: 100%; background: var(--ice); width: calc(var(--p, 0) * 100%); }
 
-  .button-group {
-    display: flex;
-    justify-content: center;
-    gap: 15px;
-    margin-top: 20px;
-    flex-wrap: wrap;
-  }
+/* No case here and nothing to learn: hatched and quiet. */
+.cell.impossible {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--cell-edge) 35%, transparent) 6px 7px),
+    var(--cell);
+  color: var(--text-dim);
+}
+.cell.impossible .pct { font-weight: 400; opacity: 0.7; }
+.cell.impossible .meter { display: none; }
 
-  #reset-btn {
-    padding: 10px 20px;
-    font-size: 16px;
-    cursor: pointer;
-    border: none;
-    border-radius: 4px;
-    background: var(--button-bg);
-    color: var(--button-text);
-    transition: all 0.2s;
-  }
+/* Certain case, still closed: a heavy solid frame and a word, not just a colour. */
+.cell.certain .frame rect { stroke: var(--ember-core); stroke-dasharray: none; stroke-width: 5; }
+.cell.certain .pct { font-size: calc(var(--cell-size) * 0.22); }
 
-  #reset-btn:hover {
-    opacity: 0.9;
-    transform: translateY(-2px);
-  }
+/* Opened cells: frame on the outer edge, dash pattern says the border colour. */
+.cell.open { background: var(--cell-open); }
+.cell.open .frame rect { stroke-width: 6; }
+.cell.b-gray .frame rect { stroke: var(--dash-gray); stroke-dasharray: 3 7; }
+.cell.b-red .frame rect { stroke: var(--dash-red); stroke-dasharray: 10 6; }
+.cell.b-orange .frame rect { stroke: var(--dash-orange); stroke-dasharray: 22 5; stroke-width: 8; }
 
-  .instructions {
-    margin-top: 30px;
-    padding: 20px;
-    background: var(--panel-bg);
-    border: 1px solid var(--panel-border);
-    border-radius: 8px;
-    max-width: 600px;
-    width: 100%;
-    box-sizing: border-box;
-  }
+.cell.i-red { background: var(--rare-bg); }
+.cell.i-case {
+  background: radial-gradient(circle at 50% 42%, var(--ember-core), var(--ember) 55%, var(--ember-deep));
+  color: var(--ember-ink);
+  box-shadow: var(--glow);
+}
 
-  .instructions h3 {
-    margin-top: 0;
-    color: var(--text-color);
-  }
+.glyph { width: 46%; height: 46%; display: block; }
+.glyph svg { width: 100%; height: 100%; display: block; }
+.glyph-common { width: 22%; height: 22%; border: 2px solid var(--dash-gray); border-radius: 50%; opacity: 0.8; }
+.glyph-red { width: 30%; height: 30%; background: var(--rare); transform: rotate(45deg); border-radius: 2px; }
 
-  .instructions ul {
-    padding-left: 20px;
-    margin: 0;
-  }
+/* Recommended cell: the only warm light on a closed cell. */
+.cell.rec {
+  background: radial-gradient(circle at 50% 45%, var(--ember-core), var(--ember) 60%, var(--ember-deep));
+  color: var(--ember-ink);
+  box-shadow: var(--glow);
+}
+.cell.rec .pct small, .cell.rec .pct { color: var(--ember-ink); }
+.cell.rec .frame rect { stroke: var(--ember-ink); stroke-dasharray: 2 5; opacity: 0.6; }
+.cell.rec .meter { background: rgba(42, 18, 6, 0.25); }
+.cell.rec .meter i { background: var(--ember-ink); }
+.cell.rec.ignite { animation: ignite 320ms ease-out; }
 
-  .instructions li {
-    margin-bottom: 8px;
-    color: var(--text-color);
-  }
+@keyframes ignite {
+  from { box-shadow: 0 0 0 0 rgba(255, 138, 48, 0); filter: brightness(0.7); }
+  to { box-shadow: var(--glow); filter: none; }
+}
 
-  @media (max-width: 768px) {
-    #board {
-      grid-template-columns: repeat(6, 50px);
-      grid-gap: 4px;
-    }
-    
-    .tile {
-      width: 50px;
-      height: 50px;
-      font-size: 14px;
-    }
-    
-    #panel {
-      width: 90%;
-      max-width: 300px;
-    }
-    
-    .header-controls {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    
-    .button-group {
-      flex-direction: column;
-      align-items: center;
-    }
-    
-    .button-group button {
-      width: 100%;
-      max-width: 250px;
-    }
-    
-    .instructions {
-      padding: 15px;
-    }
-  }
+/* Selected cell (the one the outcome pad writes to). */
+.cell.sel::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--ice);
+  border-radius: calc(var(--radius) + 3px);
+  pointer-events: none;
+}
 
-  @media (max-width: 480px) {
-    #board {
-      grid-template-columns: repeat(6, 45px);
-      grid-gap: 3px;
-    }
-    
-    .tile {
-      width: 45px;
-      height: 45px;
-      font-size: 12px;
-    }
-    
-    h1 {
-      font-size: 20px;
-    }
-    
-    .theme-switch {
-      padding: 6px 10px;
-      font-size: 14px;
-    }
+.cell.suspect::before {
+  content: '!';
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: #1b1400;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  z-index: 2;
+}
+
+/* --- Outcome pad: rows are items, columns are borders ---------------------- */
+
+.outcomes {
+  display: grid;
+  grid-template-columns: 58px repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  max-width: calc(var(--cell-size) * 6 + 37px);
+  margin: 0 auto;
+}
+
+.pad-col, .pad-row { font-size: 12px; line-height: 1.1; color: var(--text-dim); }
+.pad-col { text-align: center; }
+.pad-row { font-size: 13px; align-self: center; }
+
+.outcome {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  padding: 3px;
+  border: 1px solid var(--screen-edge);
+  border-radius: var(--radius);
+  background: var(--screen);
+}
+
+.outcome:hover { border-color: var(--cell-edge); background: var(--cell); }
+.outcome:active { transform: translateY(1px); }
+.outcome.unlikely { opacity: 0.38; }
+.outcome .key { position: absolute; top: 3px; right: 6px; font-size: 11px; color: var(--text-dim); }
+
+.mini {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 5px;
+  background: var(--cell-open);
+  display: grid;
+  place-items: center;
+}
+.mini .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mini .frame rect { fill: none; stroke-width: 8; }
+.mini.b-gray .frame rect { stroke: var(--dash-gray); stroke-dasharray: 6 12; }
+.mini.b-red .frame rect { stroke: var(--dash-red); stroke-dasharray: 16 9; }
+.mini.b-orange .frame rect { stroke: var(--dash-orange); stroke-dasharray: 34 8; stroke-width: 11; }
+.mini.i-red { background: var(--rare-bg); }
+.mini.i-case { background: radial-gradient(circle at 50% 42%, var(--ember-core), var(--ember) 60%, var(--ember-deep)); color: var(--ember-ink); }
+.mini .glyph { width: 52%; height: 52%; }
+
+/* --- Counters ------------------------------------------------------------- */
+
+.stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  max-width: calc(var(--cell-size) * 6 + 37px);
+  width: 100%;
+  justify-self: center;
+}
+
+.stats div { background: var(--screen); border-radius: var(--radius); padding: 4px 8px; }
+.stats dt { font-size: 11px; color: var(--text-dim); }
+.stats dd { margin: 0; font-size: 17px; font-weight: 600; }
+.stats dd.warm { color: var(--ember); }
+
+/* --- Side panel: settings, history, help ---------------------------------- */
+
+.side {
+  background: var(--screen);
+  border: 1px solid var(--screen-edge);
+  border-radius: var(--radius);
+  padding: 10px 12px 14px;
+}
+
+.side h2 { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+.side section + section { margin-top: 16px; }
+@media (min-width: 860px) { .side section + section { margin-top: 0; } }
+.side p { margin: 4px 0; max-width: 60ch; }
+.side .dim { color: var(--text-dim); font-size: 13px; }
+
+.field { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.field select { background: var(--cell); border: 1px solid var(--cell-edge); border-radius: 5px; padding: 5px 6px; }
+
+.row-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.row-buttons button, .row-buttons label {
+  border: 1px solid var(--cell-edge);
+  border-radius: var(--radius);
+  background: var(--cell);
+  padding: 7px 11px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.heat { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; max-width: 280px; margin: 8px 0; }
+.heat span {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--ice) calc(var(--h, 0) * 70%), var(--cell));
+  color: var(--text);
+}
+
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 14px; margin: 6px 0; }
+.keys kbd {
+  font-family: inherit;
+  border: 1px solid var(--cell-edge);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 6px;
+  background: var(--cell);
+  justify-self: start;
+}
+
+/* --- Wide screens: outcome pad beside the board, everything else below ------ */
+
+@media (min-width: 860px) {
+  .pda {
+    --cell-size: min(calc((100dvh - 190px) / 5), 96px);
+    max-width: 1100px;
+    padding: 14px 20px 20px;
+    gap: 10px 26px;
+    grid-template-columns: auto minmax(300px, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      'bar bar'
+      'hint hint'
+      'board pad'
+      'board stats'
+      'side side'
+      'foot foot';
   }
+  .tool.menu-toggle { display: none; }
+  .side, .side[hidden] { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 6px 28px; }
+  .hint { min-height: 40px; font-size: 18px; }
+  .outcomes { max-width: none; margin: 18px 0 0; gap: 8px; }
+  .outcome { min-height: 76px; }
+  .mini { width: 56px; height: 56px; }
+  .pad-col, .pad-row { font-size: 14px; }
+  .outcome .key { font-size: 14px; }
+  .stats { max-width: none; justify-self: stretch; align-self: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stats dt { font-size: 13px; }
+  .stats dd { font-size: 24px; }
+}
+
+/* --- Toast ---------------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 20px);
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--body);
+  z-index: 20;
+}
+.toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; padding: 0; }
+.toast[hidden] { display: none; }
+
+/* --- Screenshot import ---------------------------------------------------- */
+
+.drop-cover {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--body) 80%, transparent);
+  border: 3px dashed var(--ice);
+  font-size: 20px;
+  z-index: 30;
+}
+.drop-cover[hidden] { display: none; }
+
+dialog.import {
+  width: min(980px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 12px;
+  border: 1px solid var(--screen-edge);
+  border-radius: var(--radius);
+  background: var(--screen);
+  color: var(--text);
+}
+dialog.import::backdrop { background: rgba(5, 10, 14, 0.7); }
+.import-body { display: grid; gap: 12px; }
+@media (min-width: 760px) { .import-body { grid-template-columns: 3fr 2fr; } }
+.import canvas { width: 100%; height: auto; touch-action: none; border-radius: 5px; background: #000; }
+.import h2 { margin: 0 0 6px; font-size: 18px; }
+.import .preview { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.import .preview .cell { width: auto; height: auto; aspect-ratio: 1; --cell-size: 44px; }
+.import .preview .cell.unsure::before {
+  content: '?';
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: #1b1400;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* --- Footer --------------------------------------------------------------- */
+
+.foot { color: var(--text-dim); font-size: 12px; padding-top: 8px; }
+.foot p { margin: 2px 0; }
+.foot a { color: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 </style>
 </head>
 <body>
-<div class="main-container">
-  <div class="header-controls">
-    <h1>❄️ Snowman Solver - Решатель головоломки</h1>
-    <div class="controls">
-      <div class="theme-switch" id="theme-switch">
-        <input type="checkbox" id="theme-toggle">
-        <span id="theme-icon">🌙</span>
-        <span id="theme-text">Тёмная тема</span>
-      </div>
+<div class="pda" id="app">
+  <header class="bar">
+    <div class="seg" role="radiogroup" aria-label="Лотерея" id="modes">
+      <button type="button" role="radio" data-mode="normal" aria-checked="true">Обычная</button>
+      <button type="button" role="radio" data-mode="turbo" aria-checked="false">Турбовик ×10</button>
     </div>
-  </div>
-  
-  <div id="container">
-    <div id="board"></div>
-    <div id="info"></div>
-    
-    <div class="button-group">
-      <button id="reset-btn">🔄 Начать заново</button>
+    <div class="tools">
+      <button type="button" class="tool" id="undo" title="Отменить (Z)" aria-label="Отменить последнее действие">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -4)"/></svg>
+        <span class="label">Отменить</span>
+      </button>
+      <button type="button" class="tool" id="clear" title="Очистить клетку (0)" aria-label="Очистить выбранную клетку">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6-9 9H6l-3-3z"/><path d="m9 9 6 6M11 19h9"/></svg>
+        <span class="label">Очистить</span>
+      </button>
+      <button type="button" class="tool" id="fresh" title="Новая карта (N)" aria-label="Новая карта">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 9v6M9 12h6"/></svg>
+        <span class="label">Новая карта</span>
+      </button>
+      <button type="button" class="tool menu-toggle" id="menu" aria-expanded="false" aria-controls="side" title="Настройки и история" aria-label="Настройки, история и снимок экрана">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
     </div>
-    
-    <div id="panel" class="hidden">
-      <h2>📝 Информация о плитке</h2>
-      <p id="panel-tile">Строка: N/A, Колонка: N/A</p>
-      
-      <div class="radio-group">
-        <label>Тип плитки:</label>
-        <label><input type="radio" name="value" value="gold"> Золотая 🥇</label>
-        <label><input type="radio" name="value" value="common" checked> Обычная 🟫</label>
-      </div>
-      
-      <div class="radio-group">
-        <label>Подсказка о соседях:</label>
-        <label><input type="radio" name="hint" value="gold"> Есть золотой сосед ⭐</label>
-        <label><input type="radio" name="hint" value="common" checked> Нет золотых соседей 🚫</label>
-      </div>
-      
-      <div class="panel-buttons">
-        <button id="save-btn">💾 Сохранить</button>
-        <button id="clear-btn">🧹 Очистить</button>
-        <button id="cancel-btn">❌ Отмена</button>
-      </div>
+  </header>
+
+  <p class="hint" id="hint" aria-live="polite"></p>
+
+  <section class="board-wrap" aria-label="Карта">
+    <div class="cols" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+    <div class="rows" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+    <div class="board" id="board" role="grid" aria-label="Карта, 5 строк и 6 столбцов"></div>
+  </section>
+
+  <section class="outcomes" id="outcomes" aria-label="Что открылось в выбранной клетке"></section>
+
+  <dl class="stats" id="stats" aria-label="Счётчики карты">
+    <div><dt>Кейсы</dt><dd id="s-found"></dd></div>
+    <div><dt id="s-cost-name">Угольки</dt><dd id="s-cost"></dd></div>
+    <div><dt>Ещё угольков</dt><dd id="s-left"></dd></div>
+    <div><dt>В снежинках</dt><dd id="s-flakes"></dd></div>
+  </dl>
+
+  <aside class="side" id="side" hidden aria-label="Настройки и история">
+    <section>
+    <h2>Настройки</h2>
+    <div class="field">
+      <label for="goal">Цель</label>
+      <select id="goal">
+        <option value="mean">Минимум угольков</option>
+        <option value="limit">Не больше 10 открытий</option>
+      </select>
     </div>
-  </div>
-  
-  <div class="instructions">
-    <h3>📖 Как пользоваться:</h3>
-    <ul>
-      <li><strong>Цель:</strong> Найти все 4 золотые плитки на поле 5×6</li>
-      <li><strong>Кликните по плитке</strong>, чтобы указать её тип и информацию о соседях</li>
-      <li><strong>Золотая плитка</strong> - содержит золото (🥇)</li>
-      <li><strong>Обычная плитка</strong> - не содержит золота (🟫)</li>
-      <li><strong>Подсказка о соседях:</strong>
-        <ul>
-          <li>⭐ - хотя бы один сосед золотой</li>
-          <li>🚫 - среди соседей нет золотых</li>
-        </ul>
-      </li>
-      <li><strong>Красная подсветка</strong> - рекомендуемая плитка для открытия</li>
-      <li><strong>"Очистить" в панели</strong> - удалить информацию с текущей редактируемой плитки</li>
-      <li><strong>"Начать заново"</strong> - полностью сбросить игру</li>
-    </ul>
-  </div>
+    <div class="field">
+      <label for="reds">Красных предметов на карте</label>
+      <select id="reds">
+        <option value="">Любое число</option>
+        <option>4</option><option>5</option><option>6</option><option>7</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="theme">Тема</label>
+      <select id="theme">
+        <option value="auto">Как в системе</option>
+        <option value="dark">Ночь</option>
+        <option value="light">День</option>
+      </select>
+    </div>
+    <div class="row-buttons">
+      <button type="button" id="import-open">Снимок экрана (бета)</button>
+    </div>
+    <p class="dim">Вставьте снимок экрана через Ctrl+V или перетащите его на страницу. Снимок обрабатывается в браузере и никуда не отправляется.</p>
+    </section>
+
+    <section>
+    <h2>История</h2>
+    <p id="h-summary"></p>
+    <div class="field">
+      <label for="h-what">На тепловой карте</label>
+      <select id="h-what">
+        <option value="cases">Кейсы</option>
+        <option value="reds">Красные предметы</option>
+      </select>
+    </div>
+    <div class="heat" id="heat" role="img" aria-label="Где чаще встречались предметы"></div>
+    <div class="row-buttons">
+      <button type="button" id="h-export">Сохранить в файл</button>
+      <label>Загрузить из файла<input type="file" id="h-import" accept="application/json,.json" class="visually-hidden"></label>
+      <button type="button" id="h-clear">Очистить историю</button>
+    </div>
+    </section>
+
+    <section>
+    <h2>Клавиши</h2>
+    <div class="keys">
+      <kbd>1–9</kbd><span>что открылось: ряд — предмет, столбец — граница</span>
+      <kbd>0</kbd><span>очистить клетку</span>
+      <kbd>Z</kbd><span>отменить</span>
+      <kbd>N</kbd><span>новая карта</span>
+      <kbd>←↑↓→</kbd><span>выбрать другую клетку</span>
+    </div>
+
+    <h2>Как это считает</h2>
+    <p>Граница клетки показывает самый ценный предмет сверху, снизу, слева и справа: кейс, потом красный, потом обычный. Помощник держит в памяти все 27 405 расстановок четырёх кейсов, отбрасывает те, что не подходят к открытым клеткам, и выбирает клетку, после которой в среднем открывать останется меньше всего.</p>
+    <p>Красные предметы шансы кейсов не меняют, но помогают заметить ошибку ввода и попадают в историю.</p>
+    </section>
+  </aside>
+
+  <footer class="foot">
+    <p>Неофициальный фанатский проект, не связан с EXBO. Ничего не отправляет в игру и не читает её данные.</p>
+    <p>Основан на <a href="https://github.com/GloomyFolken/SnowmanSolver">SnowmanSolver</a> от GloomyFolken и версии <a href="https://github.com/witchofthefantom/-Snowman-Solver-Stalcraft-X">witchofthefantom</a>.</p>
+  </footer>
 </div>
 
-<script>
-const themeToggle = document.getElementById('theme-toggle');
-const themeIcon = document.getElementById('theme-icon');
-const themeText = document.getElementById('theme-text');
+<div class="drop-cover" id="drop-cover" hidden>Отпустите снимок, чтобы распознать карту</div>
+<dialog class="import" id="import" aria-labelledby="import-title"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
 
-function updateTheme() {
-  if (themeToggle.checked) {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    themeIcon.textContent = '☀️';
-    themeText.textContent = 'Светлая тема';
-    localStorage.setItem('theme', 'dark');
-  } else {
-    document.documentElement.setAttribute('data-theme', 'light');
-    themeIcon.textContent = '🌙';
-    themeText.textContent = 'Тёмная тема';
-    localStorage.setItem('theme', 'light');
+<script id="solver-src">
+/*
+ * Snowman Lottery solver. Pure logic: no DOM, no timers, no storage.
+ *
+ * The same file runs in three places: inlined in helper.html, inside the Blob
+ * worker, and in Node (tests, benchmark, build). It therefore stays a classic
+ * script that exposes one object.
+ *
+ * Based on the idea of https://github.com/GloomyFolken/SnowmanSolver: list every
+ * possible layout, drop the ones that contradict the opened cells, and open the
+ * cell that is best for the layouts that remain.
+ */
+(function (root) {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // Rules. Everything we assume about the game is here; docs/RESEARCH.md says
+  // where each assumption comes from.
+  // ---------------------------------------------------------------------------
+
+  const ROWS = 5;
+  const COLS = 6;
+  const CELLS = ROWS * COLS;
+  const CASES = 4;
+
+  // Item kinds and border colours. A cell code is 1 + item * BORDERS.length + border,
+  // and 0 means "closed". To add a kind or a colour, add it here and to the UI labels.
+  const ITEMS = ['common', 'red', 'case'];
+  const BORDERS = ['gray', 'red', 'orange'];
+
+  // Which neighbour decides the border when a cell touches several kinds: the first
+  // kind in this list that is present. The in-game help says the border shows the most
+  // valuable of the four neighbours, and all 180 borders on six full cards agree.
+  const BORDER_PRIORITY = [
+    { item: 'case', border: 'orange' },
+    { item: 'red', border: 'red' },
+  ];
+  const BORDER_DEFAULT = 'gray';
+
+  // How many red items a card has. Full cards seen so far have 5, 6 or 7, so the number
+  // is not fixed. null = unknown, any number is accepted; a number makes a card that
+  // cannot reach it, or exceeds it, contradictory.
+  const RED_ITEMS_PER_CARD = null;
+
+  // The second goal: finish a card in this many openings or fewer. The 2026 challenge
+  // counts opened cells, not embers, so the limit is the same in Turbovik.
+  const OPENING_LIMIT = 10;
+
+  const ITEM_COMMON = ITEMS.indexOf('common');
+  const ITEM_RED = ITEMS.indexOf('red');
+  const ITEM_CASE = ITEMS.indexOf('case');
+  const BORDER_OF_CASE = BORDERS.indexOf(BORDER_PRIORITY.find((p) => p.item === 'case').border);
+  const BORDER_OF_RED = BORDERS.indexOf(BORDER_PRIORITY.find((p) => p.item === 'red').border);
+  const BORDER_OF_NONE = BORDERS.indexOf(BORDER_DEFAULT);
+
+  // The solver reads "border is orange" as "a case is adjacent" and any other colour
+  // as "no case is adjacent". That is only valid while cases win the border.
+  if (BORDER_PRIORITY[0].item !== 'case') {
+    throw new Error('The solver needs cases to have the highest border priority');
   }
-}
 
-const savedTheme = localStorage.getItem('theme');
-if (savedTheme === 'dark') {
-  themeToggle.checked = true;
-}
-updateTheme();
+  const codeOf = (item, border) => 1 + item * BORDERS.length + border;
+  const itemOf = (code) => Math.floor((code - 1) / BORDERS.length);
+  const borderOf = (code) => (code - 1) % BORDERS.length;
+  const CODES = ITEMS.length * BORDERS.length;
 
-themeToggle.addEventListener('change', updateTheme);
-themeIcon.addEventListener('click', () => {
-  themeToggle.checked = !themeToggle.checked;
-  updateTheme();
-});
+  // ---------------------------------------------------------------------------
+  // Bit helpers and geometry
+  // ---------------------------------------------------------------------------
 
-const rows = 5;
-const cols = 6;
-const totalGold = 4;
+  const ALL = (1 << CELLS) - 1;
+  const lowBit = (mask) => 31 - Math.clz32(mask & -mask);
 
-let tileData = [];
-function initializeTileData() {
-  tileData = [];
-  for (let r = 0; r < rows; r++) {
-    tileData[r] = [];
-    for (let c = 0; c < cols; c++) {
-      tileData[r][c] = {
-        opened: false,
-        value: 'unknown',
-        hint: 'unknown'
-      };
+  function popcount(x) {
+    x -= (x >>> 1) & 0x55555555;
+    x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+    return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+  }
+
+  const NEIGHBOURS = new Int32Array(CELLS);
+  for (let i = 0; i < CELLS; i++) {
+    const r = Math.floor(i / COLS);
+    const c = i % COLS;
+    let mask = 0;
+    if (r > 0) mask |= 1 << (i - COLS);
+    if (r < ROWS - 1) mask |= 1 << (i + COLS);
+    if (c > 0) mask |= 1 << (i - 1);
+    if (c < COLS - 1) mask |= 1 << (i + 1);
+    NEIGHBOURS[i] = mask;
+  }
+
+  function neighboursOf(mask) {
+    let out = 0;
+    for (let m = mask; m; m &= m - 1) out |= NEIGHBOURS[lowBit(m)];
+    return out;
+  }
+
+  // The four symmetries of a 5x6 rectangle. Each one is its own inverse.
+  const SYMMETRIES = [0, 1, 2, 3].map((k) => {
+    const map = new Uint8Array(CELLS);
+    for (let i = 0; i < CELLS; i++) {
+      let r = Math.floor(i / COLS);
+      let c = i % COLS;
+      if (k & 1) r = ROWS - 1 - r;
+      if (k & 2) c = COLS - 1 - c;
+      map[i] = r * COLS + c;
+    }
+    return map;
+  });
+
+  // ---------------------------------------------------------------------------
+  // Layouts. LAYOUTS[i] has a bit per case; GLOW[i] has a bit per cell that
+  // touches a case, i.e. per cell whose border would be orange.
+  // ---------------------------------------------------------------------------
+
+  const LAYOUTS = [];
+  (function build(from, left, mask) {
+    if (left === 0) {
+      LAYOUTS.push(mask);
+      return;
+    }
+    for (let i = from; i <= CELLS - left; i++) build(i + 1, left - 1, mask | (1 << i));
+  })(0, CASES, 0);
+  const TOTAL = LAYOUTS.length;
+  const GLOW = Int32Array.from(LAYOUTS, neighboursOf);
+
+  /** What the opened cells say about cases, as bit masks. */
+  function readCells(cells) {
+    let opened = 0;
+    let cases = 0;
+    let glow = 0;
+    let reds = 0;
+    let redBorder = 0;
+    let noBorder = 0;
+    for (let i = 0; i < CELLS; i++) {
+      const code = cells[i];
+      if (!code) continue;
+      const bit = 1 << i;
+      opened |= bit;
+      if (itemOf(code) === ITEM_CASE) cases |= bit;
+      else if (itemOf(code) === ITEM_RED) reds |= bit;
+      const border = borderOf(code);
+      if (border === BORDER_OF_CASE) glow |= bit;
+      else if (border === BORDER_OF_RED) redBorder |= bit;
+      else if (border === BORDER_OF_NONE) noBorder |= bit;
+    }
+    return { opened, cases, glow, reds, redBorder, noBorder };
+  }
+
+  /** A view of the layouts that agree with the opened cells. */
+  function matching(info) {
+    const masks = new Int32Array(TOTAL);
+    const glows = new Int32Array(TOTAL);
+    let n = 0;
+    for (let i = 0; i < TOTAL; i++) {
+      if ((LAYOUTS[i] & info.opened) === info.cases && (GLOW[i] & info.opened) === info.glow) {
+        masks[n] = LAYOUTS[i];
+        glows[n] = GLOW[i];
+        n++;
+      }
+    }
+    return { masks, glows, n };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Red items
+  //
+  // Red clues do not change the case odds. For every layout that fits, the cells a
+  // red clue talks about (opened cells and neighbours of non-orange cells) hold no
+  // closed case, so the number of ways to place the red items is the same for each
+  // of them. tests/solver.test.js checks this by brute force. Red clues are still
+  // useful: they reveal input mistakes, and the history collects them.
+  // ---------------------------------------------------------------------------
+
+  const BINOMIAL = [];
+  for (let n = 0; n <= CELLS; n++) {
+    BINOMIAL[n] = new Float64Array(CELLS + 1);
+    BINOMIAL[n][0] = 1;
+    for (let k = 1; k <= n; k++) BINOMIAL[n][k] = BINOMIAL[n - 1][k - 1] + (BINOMIAL[n - 1][k] || 0);
+  }
+
+  /**
+   * Number of ways to place the hidden red items for any one layout that fits.
+   * `total` is the number of red items on the card; null counts every possible total.
+   */
+  function redPlacements(info, total) {
+    const closed = ALL & ~info.opened;
+    if (neighboursOf(info.reds) & info.noBorder) return 0;
+    const free = closed & ~neighboursOf(info.noBorder);
+    const hiddenCases = CASES - popcount(info.cases);
+    // Each red border needs a red neighbour. Skip the ones an opened red item explains.
+    const needs = [];
+    for (let m = info.redBorder; m; m &= m - 1) {
+      const around = NEIGHBOURS[lowBit(m)];
+      if (!(around & info.reds)) needs.push(around & free);
+    }
+    const choose = (n) => {
+      if (n < 0) return 0;
+      if (total === null) return 2 ** n;
+      const k = total - popcount(info.reds);
+      return k < 0 || k > n ? 0 : BINOMIAL[n][k];
+    };
+    // Inclusion-exclusion over "this red border has no red neighbour".
+    const walk = (i, blocked, sign) =>
+      i === needs.length
+        ? sign * choose(popcount(free & ~blocked) - hiddenCases)
+        : walk(i + 1, blocked, sign) + walk(i + 1, blocked | needs[i], -sign);
+    return Math.max(0, walk(0, 0, 1));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Outcome counts and the fast heuristic
+  // ---------------------------------------------------------------------------
+
+  const cCase = new Int32Array(CELLS);
+  const cGlow = new Int32Array(CELLS);
+  const cBoth = new Int32Array(CELLS);
+
+  /** Exact joint counts for layouts [lo, hi): how often each closed cell is a case, glows, or both. */
+  function count(masks, glows, lo, hi, closed) {
+    cCase.fill(0);
+    cGlow.fill(0);
+    cBoth.fill(0);
+    for (let i = lo; i < hi; i++) {
+      const glow = glows[i];
+      for (let m = masks[i] & closed; m; m &= m - 1) {
+        const c = lowBit(m);
+        cCase[c]++;
+        cBoth[c] += (glow >>> c) & 1;
+      }
+      for (let m = glow & closed; m; m &= m - 1) cGlow[lowBit(m)]++;
     }
   }
-}
-initializeTileData();
 
-const boardEl = document.getElementById('board');
-function buildBoardUI() {
-  boardEl.innerHTML = '';
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const div = document.createElement('div');
-      div.className = 'tile';
-      div.dataset.r = r;
-      div.dataset.c = c;
-      div.textContent = '?';
-      div.addEventListener('click', () => openPanel(r, c));
-      boardEl.appendChild(div);
-    }
+  /** Share of layouts expected to survive opening `c`: sum(count^2) / N^2 over the 4 outcomes. */
+  function survivors(c, n) {
+    const both = cBoth[c];
+    const caseOnly = cCase[c] - both;
+    const glowOnly = cGlow[c] - both;
+    const none = n - both - caseOnly - glowOnly;
+    return (both * both + caseOnly * caseOnly + glowOnly * glowOnly + none * none) / (n * n);
   }
-}
-buildBoardUI();
 
-const panel = document.getElementById('panel');
-const panelTile = document.getElementById('panel-tile');
-const saveBtn = document.getElementById('save-btn');
-const clearBtn = document.getElementById('clear-btn');
-const cancelBtn = document.getElementById('cancel-btn');
-const resetBtn = document.getElementById('reset-btn');
+  /** Lower is better. Same shape as the original priority, with exact joint counts. */
+  const badness = (c, n) => (1 - cCase[c] / n) * survivors(c, n) ** 2;
 
-saveBtn.addEventListener('click', saveTileInfo);
-clearBtn.addEventListener('click', clearCurrentTile);
-cancelBtn.addEventListener('click', closePanelWithoutSaving);
-resetBtn.addEventListener('click', resetGame);
+  /** Best closed cell by the heuristic. Expects count() to have run. Returns -1 if none is useful. */
+  function quickPick(n, closed) {
+    let best = -1;
+    let bestValue = Infinity;
+    for (let m = closed; m; m &= m - 1) {
+      const c = lowBit(m);
+      if (cCase[c] === n) return c;
+      if (cCase[c] === 0 && (cGlow[c] === 0 || cGlow[c] === n)) continue;
+      const value = badness(c, n);
+      if (value < bestValue) {
+        bestValue = value;
+        best = c;
+      }
+    }
+    return best;
+  }
 
-let currentEdit = null;
+  /** Reorder [lo, hi) into the 4 outcomes of opening `c`; returns the 3 inner boundaries in `cut`. */
+  const tmpMask = new Int32Array(TOTAL);
+  const tmpGlow = new Int32Array(TOTAL);
+  function partition(masks, glows, lo, hi, c, cut) {
+    const size = [0, 0, 0, 0];
+    for (let i = lo; i < hi; i++) size[(((masks[i] >>> c) & 1) << 1) | ((glows[i] >>> c) & 1)]++;
+    const at = [lo, lo + size[0], lo + size[0] + size[1], hi - size[3]];
+    cut[0] = at[1];
+    cut[1] = at[2];
+    cut[2] = at[3];
+    for (let i = lo; i < hi; i++) {
+      const k = (((masks[i] >>> c) & 1) << 1) | ((glows[i] >>> c) & 1);
+      const j = at[k]++;
+      tmpMask[j] = masks[i];
+      tmpGlow[j] = glows[i];
+    }
+    masks.set(tmpMask.subarray(lo, hi), lo);
+    glows.set(tmpGlow.subarray(lo, hi), lo);
+  }
 
-function clearCurrentTile() {
-  if (!currentEdit) return;
-  
-  const r = currentEdit.r;
-  const c = currentEdit.c;
-  
-  tileData[r][c] = {
-    opened: false,
-    value: 'unknown',
-    hint: 'unknown'
+  /**
+   * Let the heuristic play every layout of [lo, hi) to the end.
+   * Adds to hist[d] the layouts that finish after `depth + d` more embers.
+   */
+  function playOut(masks, glows, lo, hi, closed, casesLeft, depth, hist) {
+    const n = hi - lo;
+    if (n === 0) return;
+    if (n === 1 || casesLeft === 0) {
+      hist[depth + casesLeft] += n;
+      return;
+    }
+    count(masks, glows, lo, hi, closed);
+    const c = quickPick(n, closed);
+    const cut = [0, 0, 0];
+    partition(masks, glows, lo, hi, c, cut);
+    const rest = closed & ~(1 << c);
+    playOut(masks, glows, lo, cut[0], rest, casesLeft, depth + 1, hist);
+    playOut(masks, glows, cut[0], cut[1], rest, casesLeft, depth + 1, hist);
+    playOut(masks, glows, cut[1], cut[2], rest, casesLeft - 1, depth + 1, hist);
+    playOut(masks, glows, cut[2], hi, rest, casesLeft - 1, depth + 1, hist);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Goals. A histogram of "embers still needed" is turned into a score; lower wins.
+  // ---------------------------------------------------------------------------
+
+  const GOALS = ['mean', 'limit'];
+
+  function summarize(hist, spent) {
+    let n = 0;
+    let sum = 0;
+    let inLimit = 0;
+    let worst = 0;
+    for (let d = 0; d < hist.length; d++) {
+      if (!hist[d]) continue;
+      n += hist[d];
+      sum += hist[d] * d;
+      if (spent + d <= OPENING_LIMIT) inLimit += hist[d];
+      worst = d;
+    }
+    return { n, mean: n ? sum / n : 0, inLimit: n ? inLimit / n : 0, worst };
+  }
+
+  /** "limit" is its own objective: chance to fit first, mean only breaks ties. */
+  function score(summary, goal) {
+    return goal === 'limit' ? (1 - summary.inLimit) * 1e4 + summary.mean : summary.mean;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Opening book: a full decision tree found offline (tools/book-search).
+  //
+  // Bytes are cells in pre-order. Forced nodes (one layout left, or a certain case)
+  // are not stored, because the solver derives them. The tree is followed by looking
+  // at which of its cells are opened, so the order in which the player opened them
+  // does not matter, and mirrored positions are found by trying the 4 symmetries.
+  // ---------------------------------------------------------------------------
+
+  function decodeBook(bytes) {
+    const cellAt = [];
+    const child = []; // 4 per node, -1 = outcome impossible or card finished
+    const masks = Int32Array.from(LAYOUTS);
+    const glows = Int32Array.from(GLOW);
+    let next = 0;
+    const visit = (lo, hi, closed, casesLeft) => {
+      if (lo === hi || casesLeft === 0) return -1;
+      let certain = closed;
+      for (let i = lo; i < hi && certain; i++) certain &= masks[i];
+      const c = certain ? lowBit(certain) : bytes[next++];
+      const node = cellAt.length;
+      cellAt.push(c);
+      child.push(-1, -1, -1, -1);
+      const cut = [0, 0, 0];
+      partition(masks, glows, lo, hi, c, cut);
+      const rest = closed & ~(1 << c);
+      child[node * 4] = visit(lo, cut[0], rest, casesLeft);
+      child[node * 4 + 1] = visit(cut[0], cut[1], rest, casesLeft);
+      child[node * 4 + 2] = visit(cut[1], cut[2], rest, casesLeft - 1);
+      child[node * 4 + 3] = visit(cut[2], hi, rest, casesLeft - 1);
+      return node;
+    };
+    visit(0, TOTAL, ALL, CASES);
+    if (next !== bytes.length) throw new Error('Opening book does not match the rules');
+    return { cell: Uint8Array.from(cellAt), child: Int32Array.from(child) };
+  }
+
+  /** Find this position in the book, or null when the player left it. */
+  function findInBook(book, info) {
+    const openedCount = popcount(info.opened);
+    for (const map of SYMMETRIES) {
+      let node = 0;
+      let used = 0;
+      while (node >= 0) {
+        const c = map[book.cell[node]];
+        if (!((info.opened >>> c) & 1)) break;
+        used++;
+        node = book.child[node * 4 + outcome(info.cases, info.glow, c)];
+      }
+      if (node >= 0 && used === openedCount) return { node, map };
+    }
+    return null;
+  }
+
+  const outcome = (mask, glow, c) => (((mask >>> c) & 1) << 1) | ((glow >>> c) & 1);
+
+  /** Histogram of embers still needed when the book plays on from this position. */
+  function playBook(book, place, view) {
+    const hist = new Float64Array(CELLS + 1);
+    for (let i = 0; i < view.n; i++) {
+      let node = place.node;
+      let d = 0;
+      while (node >= 0) {
+        node = book.child[node * 4 + outcome(view.masks[i], view.glows[i], place.map[book.cell[node]])];
+        d++;
+      }
+      hist[d]++;
+    }
+    return hist;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public entry points
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Everything the interface shows about a position, except the recommendation.
+   * status: "open" (keep playing), "done" (all cases found) or "conflict".
+   */
+  function analyze(cells, redItems = RED_ITEMS_PER_CARD) {
+    const info = readCells(cells);
+    const view = matching(info);
+    const found = popcount(info.cases);
+    const caseChance = new Float64Array(CELLS);
+    if (view.n === 0 || redPlacements(info, redItems) === 0) {
+      return { status: 'conflict', info, view, found, layouts: 0, caseChance };
+    }
+    count(view.masks, view.glows, 0, view.n, ALL);
+    for (let c = 0; c < CELLS; c++) caseChance[c] = cCase[c] / view.n;
+    return { status: found === CASES ? 'done' : 'open', info, view, found, layouts: view.n, caseChance };
+  }
+
+  /** Share of the remaining layouts that opening `cell` is expected to rule out. */
+  function cutShare(position, cell) {
+    count(position.view.masks, position.view.glows, 0, position.view.n, 1 << cell);
+    return 1 - survivors(cell, position.view.n);
+  }
+
+  /**
+   * Start looking for the best cell. `spent` is the number of embers already paid.
+   *
+   * The result has `best` ready at once and step(), which tries one more candidate and
+   * returns false when nothing is left to try. Callers decide how long to keep stepping.
+   */
+  function startSearch(position, goal, spent, book) {
+    const { info, view, found } = position;
+    const closed = ALL & ~info.opened;
+    const casesLeft = CASES - found;
+
+    let certain = closed;
+    for (let i = 0; i < view.n && certain; i++) certain &= view.masks[i];
+
+    const place = book ? findInBook(book, info) : null;
+    if (place) {
+      const cell = certain ? lowBit(certain) : place.map[book.cell[place.node]];
+      const hist = playBook(book, place, view);
+      const best = { cell, source: certain ? 'certain' : 'book', ...summarize(hist, spent) };
+      return { best, done: true, tried: 1, step: () => false };
+    }
+
+    const masks = new Int32Array(view.n);
+    const glows = new Int32Array(view.n);
+    const evaluate = (cell) => {
+      masks.set(view.masks.subarray(0, view.n));
+      glows.set(view.glows.subarray(0, view.n));
+      const hist = new Float64Array(CELLS + 1);
+      const cut = [0, 0, 0];
+      partition(masks, glows, 0, view.n, cell, cut);
+      const rest = closed & ~(1 << cell);
+      playOut(masks, glows, 0, cut[0], rest, casesLeft, 1, hist);
+      playOut(masks, glows, cut[0], cut[1], rest, casesLeft, 1, hist);
+      playOut(masks, glows, cut[1], cut[2], rest, casesLeft - 1, 1, hist);
+      playOut(masks, glows, cut[2], view.n, rest, casesLeft - 1, 1, hist);
+      return summarize(hist, spent);
+    };
+
+    if (certain) {
+      // It has to be opened anyway, and its border is free information.
+      const cell = lowBit(certain);
+      return { best: { cell, source: 'certain', ...evaluate(cell) }, done: true, tried: 1, step: () => false };
+    }
+
+    count(view.masks, view.glows, 0, view.n, closed);
+    const queue = [];
+    for (let m = closed; m; m &= m - 1) {
+      const c = lowBit(m);
+      if (cCase[c] === 0 && (cGlow[c] === 0 || cGlow[c] === view.n)) continue;
+      queue.push({ cell: c, badness: badness(c, view.n) });
+    }
+    queue.sort((a, b) => a.badness - b.badness || a.cell - b.cell);
+
+    const search = {
+      best: { cell: queue[0].cell, source: 'search', ...evaluate(queue[0].cell) },
+      done: queue.length === 1,
+      tried: 1,
+      step() {
+        if (search.done) return false;
+        const candidate = { cell: queue[search.tried].cell, source: 'search' };
+        Object.assign(candidate, evaluate(candidate.cell));
+        if (score(candidate, goal) < score(search.best, goal) - 1e-9) search.best = candidate;
+        search.tried++;
+        search.done = search.tried >= queue.length;
+        return !search.done;
+      },
+    };
+    return search;
+  }
+
+  /** Convenience for tests, the benchmark and the worker: search to the end. */
+  function recommend(cells, goal, spent, book) {
+    const position = analyze(cells);
+    if (position.status !== 'open') return null;
+    const search = startSearch(position, goal, spent, book);
+    while (search.step());
+    return search.best;
+  }
+
+  /**
+   * For a contradictory card: which cells were most likely entered wrong.
+   * Takes the layouts that disagree with the fewest cells and counts where they disagree.
+   * Returns [{ cell, share }] sorted by share; share is 0..1.
+   */
+  function findSuspects(cells, redItems = RED_ITEMS_PER_CARD) {
+    const info = readCells(cells);
+    const blame = new Float64Array(CELLS);
+    let total = 0;
+    let fewest = Infinity;
+    for (let i = 0; i < TOTAL; i++) {
+      const wrong = ((LAYOUTS[i] ^ info.cases) | (GLOW[i] ^ info.glow)) & info.opened;
+      const size = popcount(wrong);
+      if (size > fewest) continue;
+      if (size < fewest) {
+        fewest = size;
+        total = 0;
+        blame.fill(0);
+      }
+      total++;
+      for (let m = wrong; m; m &= m - 1) blame[lowBit(m)]++;
+    }
+    if (fewest === 0) {
+      // Cases are fine, so a red clue is wrong. Try every other value that says the same
+      // about cases; the case odds stay as they are, so only the red items need a check.
+      total = 0;
+      for (let c = 0; c < CELLS; c++) {
+        if (!cells[c]) continue;
+        const trial = Array.from(cells);
+        for (let code = 1; code <= CODES; code++) {
+          const sameCase = (itemOf(code) === ITEM_CASE) === (itemOf(cells[c]) === ITEM_CASE);
+          const sameGlow = (borderOf(code) === BORDER_OF_CASE) === (borderOf(cells[c]) === BORDER_OF_CASE);
+          if (code === cells[c] || !sameCase || !sameGlow) continue;
+          trial[c] = code;
+          if (redPlacements(readCells(trial), redItems) > 0) blame[c]++;
+        }
+        total = Math.max(total, blame[c]);
+      }
+    }
+    return Array.from(blame, (b, cell) => ({ cell, share: total ? b / total : 0 }))
+      .filter((s) => s.share > 0)
+      .sort((a, b) => b.share - a.share || a.cell - b.cell);
+  }
+
+  /** The border every cell would have on a fully known card. `items` holds ITEMS indexes. */
+  function bordersFor(items) {
+    return items.map((_, i) => {
+      for (const { item, border } of BORDER_PRIORITY) {
+        const kind = ITEMS.indexOf(item);
+        for (let m = NEIGHBOURS[i]; m; m &= m - 1) {
+          if (items[lowBit(m)] === kind) return BORDERS.indexOf(border);
+        }
+      }
+      return BORDER_OF_NONE;
+    });
+  }
+
+  const api = {
+    ROWS, COLS, CELLS, CASES, ITEMS, BORDERS, BORDER_PRIORITY, RED_ITEMS_PER_CARD, OPENING_LIMIT, CODES, GOALS,
+    ITEM_COMMON, ITEM_RED, ITEM_CASE, BORDER_OF_CASE, BORDER_OF_RED, BORDER_OF_NONE,
+    LAYOUTS, GLOW, NEIGHBOURS, SYMMETRIES,
+    codeOf, itemOf, borderOf, popcount, lowBit, neighboursOf,
+    readCells, matching, redPlacements, analyze, cutShare, startSearch, recommend, findSuspects, bordersFor,
+    decodeBook, findInBook, playBook, summarize, score,
+    internals: { count, badness, quickPick, partition, playOut, cCase, cGlow, cBoth },
   };
-  
-  updateTileUI(r, c);
-  
-  panel.classList.add('hidden');
-  currentEdit = null;
-  
-  runSolverAndSuggest();
+  root.SnowSolver = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+<script id="book-src">
+// Generated by scripts/pack-book.js from tools/book-search. Do not edit.
+// One letter per decision (A = cell 0 ... d = cell 29), in pre-order.
+(function (root) {
+  'use strict';
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcd';
+  const unpack = (text) => Uint8Array.from(text, (ch) => ALPHABET.indexOf(ch));
+  const api = {
+    mean: () => unpack('BMbOFdRDKTWTWTWKTWTWTKWKKWDTTTTDWKWKDKKDKWKKDKTWTWTWTWTKWKKWZKTDTKWKKWTWZKTDKTTTTQTQTKKKQTJRTQTQWQQWKRTTWRRTDZDTRRTQZQTDRRRDKTWTWTWTWTKWKKWZKTTDDDJTKZDTDTKWKKWTWZKTJTWDJQTRTTWTRKZRTZDRTQTRDEQTJXXXXJJXJTJYJJYZJTTXJJXXJZdTWTJYJJYZdJQTTQZJTQWTYXTTQTYQWTYQKWTYQWDTRYRRYZRTZRTXDTRZDTRZDRTQLQTJXXXXJJXJTJYJJYZJTTXJJXXJZdTTJWYWYJWJWYZdJJQQTTQWTJYJJYXTJZJTZJTQWZJTQWDRTJYJJYZJTZJTLTJYJJYKZJTZJRTZJTKXZJTZDJTKRZLJDJDTTDDRRDZRJTLZJTKDQQJdRTWTTTWTWTQRTQZQTRTWTTWQTRKRTWYWWYTWZWTTXRRTDWYWYDWDWYTDWZDWTXTDRWRTWYWWYXTTQWZWTQQTXKRXTDRWWJTERYRYYREERYEYEDZRTZRTZKRTZRKTZREETTEDEEXDTEZJTEEEJETQZLTDEERRJZREETTEDEEQQPUFYDKRWRWWRKWWKWRDKWKWDWDKWRDKWKWDWDKWXDRWEWYYYWYWYKXYRWRYWWXYWYWYWLLWYKXYRWYRDKWKWDWDKWXDRWXDRWXDYYKRWWELWDYYDDYFKDWYXDRWXDKRWXDWFKLXDWFKLDWIYYYYIIYIWYIIYYIWYIIYYIXYWFRYDIWIWCWDCWDYDWYDIKWKWIKWCKWDCKWDJYWDIYIWKXYDRWXYDIDIDIRWYDICYKDJYWDIYDIRWXYDIRWDWYIIYYIXYWXYWXDFYYIFFRFWWEYIWDFFERYIWIWIWXYWYIWYIWLFDXYRWXYIRWXYDIRWXYIRWDFQEXYYYXYXYFXYEIFXYEETXLLZXXLXLUFTXUTXDUTXLUDREYEYWLRIKRXFYERWRWTFDYUETYUDFLETWYUDFLIEXYYYFXYXYXYDEXYDFXYEETXLLZXXLXLUFTXUTXDUTXLUDETXLUDIELYXYdKDRRXFYRWRKRRETLddWRUURKDRRXTFDURWRKRXDUFIYYYYIIYIFIKIIKLIFFYIIYYILYFUYIIILYIFTILUTIKLUTFIKIIKZFILIFLIFULTIUFRTDFIKWYKWYWIKWYWWIWYWFWWLIWYWFWWWWZDFIEIDFZEIDFEIUDFEIWYWDFWWWWUWWTDIWYWWWUWWWFWWEUYIWIWIWIWYYIWDFTIWYUTcIKWUTcFIKWUTIWYUDFETIWYUDFZDFIKIIKILFLIFTLDFLDIFLDIFTLTDIWYWWWUWWWRFWWETIWYUDFWLTEdIWWWIQJIWWJXIWWIYQXIQWJJZXEIJWJJXEIQJWJJXEIQJWJJUURFTCWYDUTCKWYDUFQTXDIWUQTXDIKWUETIWYUDFQETIdWUDFTXEIQJWJJUUJFJKKJJLQTEXXXXEEXETEYEEYZETTXEEXXEZdTRTWYWWYZWTXTTQWQETWYWWYZWTZWTZEdQQQQTTQWTEYEEYXTEZETZETQWZERFTTFQFKRTFWYWYFWFWYTFWZFWTLTXWTYQFXZLTRWZRDFWFWDWDFWTXDRWXDFRWXDRWTXDFTTQZFLTLRWWLELLWTEYEEYXTEZETZETQRZWTQZEWTQWZETQFXFQTTDLDDRWRWDLXDYQTTTQIIIPQTTIIPJYQTQIIUUIZETTQEEIIUUIZQIITIIIPEIPIPWDTIPUIYIIJIIIPIDZIPUPUTIIIPJIIIPIPDZQIITIIIPJIIIPIPWWWKRZIDPWUWPQDUPTIIIPIPZIEPWUWDPPVDFPUTIIIPIPRIIPIJIIIPXZDFIPIPIPTIIIPIPRWRWRWIPEIJPPJIPDQZIXXTIPITXIWUIJIIIPFIKPPKIPVcIDFKRTTXTXRTTXTQTXTXXQTKQTKRTTTXRTQTXKLQTXTXTQQTXRFTKTQLLFKRFTFTFTLTXQTXFRFTLQLTXKJFQTXTTXEQTXRTLQRTQEKRFTLRDFTELFQOTXTXOTNXOENQXOROTLQROTQEFRDOTKOTQDLDFKRDTDTDTDTXRDTEQTXRTLQDKRDTEEJRTLQROTLQDFFJRIDFKTKTTFFKTJETDEOTDETDFJLDIQTTXQQEQQQKDIQTXEFEITJDFLQFIKDRTRTDTDRTJQTDQOTDQDTKJEIQTJIRTLJDIQDTKJEEILQTJDFEIRTLJDFIQDFTXYXYXYTXYYXYTXYYXYTXYTLXYXYLYLXYZLTYTFXYXYXYFYFXYZLTYKTDFYFYDYDFYZDTYTYDLZDFTYRTDFYFYDYDFYZDTYZDTYZXDFEETYTYEETLXYXYLYLXYFTXYZDTYZLTYDZFXDEKKTYTYKJFTQXYYXYQYRYQLZQTYZEQTYRTYQEKZRTYLZRDTYELRTEOYOYOYEYEOYLQZETYZEOTYQZEOQTYZETYLQZFRDKQDLDDTYTYDFQTDXYXYDYDXYRTDYZDTYZDTYKEZQTYRTYLQDZKRTYELOZEQTYZDQETYKFFJJRTEOYOYOYEYEOYLQZETYZEOTYQZEOQTYZETYLQKIZRTYZRDTYDLLZIRDTYELRZETYLQDIcRDFIKTKTIKTITFLITFLDITFDITXFEITDFLERIJTOTJQJLLILTXJJDKFOJOUERITLDFJOQFIYDTDTDTJYTYOTYDTJEIYTJIYLTJIYDTJEPRCYFDEYIDFLJERYILDFJEIYLTJDKPWELITDFJLDIPTYTYTYPTYJNYOINEYOIOTYIEFKODTYIOSDRTIOJRTYDIDOTYIEFKLDOdTQTPQEQQQKFFQWUEILYPJDFLODTYEUIJYETDIFKUUUUQUUURDYFIFIFIYFYFILDYFDYIFEYDFLELIYYQJDFFJTERILDFERIYLDFOJTTERZITYLQDFQDFYIIYIYIJYLFYEFYIERPYDFEYDFKEIYDFLFJYDEKPPERTYYILTTTDFTTTTJOTZFQETYDIOTTWPERYLDFTJERUYTLDFJOORJTEYaYaYaEYEYaDZFTYZFKTYZETYDLQZDETYZDXETYKZDQXETYFZJEDTYLQPUERYLDFTERYILDFTIERUYITLDFJRZJEDTYLQIPRIDcFKTYTYYTKYYKYTFKYKYFYEYFTFKYKYFYEYFZFTYTcYYcYcYFTcYZcTYcTFKYKYFYFKYZFTYZFTYZcFTYJTEcYYcYcYEcYEcYDZcTYZcFTYETcOYOYOYcYcOYZcTYZcTYDZFcTYZFcKTYETcYYcYcYDFTcYZcTYZcFTYTcYDFEJTcYZcTYDFFJLXDTIYaYaYaIYIYaJZOTYZEOTYZITYEZDIETYDITQYaYaQYQYaZQTYZQTYJZOQTYZEOQTYZIQTYEZDIQETYXZDITYZDIFETYKZIDTYJZIDFTYEJFDdTIQYQYQYIYIQYXZITYZIQTYZITYXJZdOXTYZdEOXTYZdIXTYEZDdIQFFFXXFJFFTYTYFJETcOYOYOYcYcOYZcTYZcTYDIZcTYZcFTYZIcFTYZEcTYDIEdLITYJZIJTYXLZILQJTYLFKDQLQERIYTPddWdPWPPWdPWPcPWdPUPPUPTUUTTdPWPcPWPPUJTdYZdTYTcYWUZdOUTYYUZcOWTYZdPUPPUTPYYYPPUJPUPUXQZIJTYZIUJTYZILJTYZILUJTYQWOZdTYIPWOZdJTYIPZIQLLUJPTYYPWPOZKcJLTYIPZIdPUPPUJUPUTPYYYPPULPQUUQPUKDXZIPUPPTYYPWPRROZdTYIPPXZIFPUPPPTYYPWPRROZdFTYIPPDPPUUQPPPUXZIDFPUPPPPTYYPWPRROZdDFTYIPPJLPUPUPURZIdPUPPUJUPUTPYYYPPUQLXPPUDFPUPUPULUPDWIYYYYIIYIWYIIYYIWYIIYYIXYWJXYYYYdDXYXYDWYEEXYYEYEQWEYYIDQQDDWYIIYYIXYWXYWXEIYYJWJOWEJYYJYXDEDQEDYEQDQXEPXDWXDIWJIWETJYJJYTYZJTXDTEDTQEDTYEQDWITYZPTQIEIIIDQXYYYWYIYIPXYPJWYQIWYEQIQXYPEJOWYEQWZETQIDDOKROTDWYWYDWDWYUIYDWQYDPIJYWDIZDWTIPOTDIPWOZDFWFWETWWYDTTDFWTUEIYWYPWDIIIJYFWDIZDFWTIPOZDFWTIPRUYWODIJUYWODIQITXDUJPQJUYWOIUEYWODIQEODZdFTEIPOZRDFWFWDWDFWTXDRWXDFRWXDRWTUIXYDRWXYDFRWIXCYFDRWXZDTRWIPOXDTFZFJETTEEREWWWEEJIPPEEJPTDWIYIIYXIWXIWZXDWXDIWXDIWUJOZXTWZETQIUWYEQODTXDIWUJOJUWEYYRQFFOOFKDFIIFOXZDFTRWIPFJZFROVdWddVVXOVVOQVVVWWOdVVQVVLXOQVVdVVXOEQVVVdVVXOQVVdRRVEVVaTXFOQVVEVVVdRRVXFOQVYVVEVVVdRRVVdFQOTVTVTVWOTORTOTVRLWOTQWOETQQOTVREXFOPTQERFPTYOQERFQOTVREXXFOQVVEVVVdRRVaTVVRWEOTYVLQPDKXTFYaaUaWRRaaXTFIYaaaUaWRRaaaaXLTIYaaUaFaaaWRRaaVOaaaDaaaKIXZFUTYRWXZDFUTYRWDLLXZODFITYRWELEXTILYaaaUaWRRaDFaaaaVOaaERZIdUTYLQDFXZFOQVVEVVVaTVVFWOTQVEVWRdVVaCKVaVaDVaVaNScVFDKRZZZZIIZIRZZZXZQZZZRIZZQIQZIIRZZIZIKQZIKLIZQQZQZQIZQIZQKRIZQDZIQIQIQJZQZEQZIQEDXZIZIKEKKRZDDZDZDJZDQZDRZDJJQEZZLEDIIEPRDFIKIKIFFIKLDIFDIXFEIDFLERILDFJFXEDFQXEDIJLDUIXIIXaIUaIUFRaDUaDIUaRDIUaDIUFKEaLIQJJUUJDFFJFKRZDDZDZDJZDQZDRZDJEIZQRIZLQDJQZDIEERIZPPQLLPDFPPPPWbELIPUUPUJUIJUIDFORIPJRUIKLIPUFKJLUIDFEILDFUEJLUZUZUZILUZLPUZLUZIDFORZIPJRUZIKLOZIPFKJLUZIDFEJLUZIDFbFJUDEKPJFQUECKDVERIZLDFPVQFJUDEKFJXUDEKPVQERJZUILQDFEJULZbZbZbLZLZbIaLUZaLPUZaLUZIDFaIPRUZaJRIKUZLaIPUZFKaJLIUZDFJaLdEQEQQRQQQVUQZZZQQVKPDDDIVQVPLDUIXIIXaIUaIUFRaDUaDIUaRDIUaDIUFKJQFZEFUXVEQDDRUEVLQDIERUILDFJQRaEPIWVWDFWWWWbUWWEJUWZIDFWQXLbWbcPRDUFIFIFIUFUFILDUFDUIFEUDFLJQFXEFUVEQDDFRVQEDIERULDFJQWbEJLIDFEJLUIDFbQEJaLUIDFQVEPRULJQDFWbJRVEcUWLQCKDcVFXQDGZZZZGGZGZDGDGDGZDGDZGGZZGDZGDZGIGIGIZIZGIJZDIKZDGDGDGJZDZGDZDGJJZGDIEIZGQGQGQZGQZGQIZGQHZQGDXZGIKILZGQGQGQZQZGQRZLQRZLQRDIZIZGLQQDQZDGIGGIJGDJGDRZDGJZDIJZGDKJEQZGRZLQDIIEPRDFGIKIKGIKGIFHFKGLDGIFDGIXFEGIDFLERGILDFJFGXEDFRGQEDIJRaDFGIGIGFFGIEGIUUDFUUUUEGDFULaDGUFaDGIUFEaGUDFLERaGUQLaIGLUDFFJFQZDGIGGIJGDJGDRZDGJZDIJZGDKEIZGQRIZLQDJRZQDIEERIZGPPPQLLPDFPPPPWbEJLGUGUGUILGULGPULGUIDFOGRIPJGRUIKLHPUGFKJLGUIDFEJLIDFUEJLGUZUZGUZGUZLPGUZHUZGIILGUZIDFOGRZIPJXGURIKLOGZIPFKJLGUZIDFEJLGUZIDFbFJGUDEKPJFQGUECKDVERIZLDFPVQFJGUDEKFJXGUDEKPVQERJZGUILQDFEJLUGZbZbGZGZbaGUZaGUZIaLGUZaLGPUZaLGUZIDFaHPRGUZaJGRIKUZLaGIPUZFKaJLGIUZDFJaLdEGQQEGQQRQQQVUQZZZQQVKPDDDIVQVPRaDFGIGIGFFGIEGIUUDFUUUUEGDFULaDGUFaDGIUFEaGUDFLJVFZGEFRZQEQDDRUEGVLQDIERaGULDFJQaERJVGIWWWQLLWDFWWWWbUWWJXFUGQERWCKDWJVFRacccXaGaGQacQLdaGXdaEGXRacQEWUELGZFXGZREbQQaELGUZQXFRacQEUWPDKacRFWUZacRFGWUZLaWGIXUZFKQDDEaRcGWLUZDFQRaWEGVUZLQCKDOLbWEJYYJYXDEDQEDYEQVcDQXEDQXYEDdQYXEDQXEVaKRVcDYWVEcYDWFJXbDFVaRWEJWDaYEPXQFKSWLDbYEFKPXQQbDFXGYGYGYXGYXGYJXGLYFXGYEFXGYEacDFGXEDFGVXEVDdFGVXEDFXGYEVaWKaEGYDZEaXDFGRZEJRVVLDaGYZEFKVXbDFXGYEVaKRPEXbLaRWDFQEXbILaRWDFJQSUIJXbFYEVaRWCKDPEaRcGWLUZcRGIYLWbDFIIIIIQQEaRcGIWLUZDFJQSQaDXFVVFFVEdLXdJLXdFXEbDFXEVDFXEVDdFXEZWKaDFZEaDFRZEJRVVEaLJZDFVXbDFXEVaKRTWLDaEFKQVXWLDaYEFKQVXQbDFXGGXGXGEXGLXGJLFXGEacDFGEDFGVEVDdFGXEDFXGEVaWKaDFGZEaXDFRZEJRVVLDaGZEFKVXbDFXGEVaKRWLDTaGZaGYZETTTFKTTTTQTVXVXTTSWaIELJDFLDPEFKUIZZEJLZbIDFIQVXXVXIIPTIIWaILDGEFKLDGPEFKUIZZEJLGZbIDFIQVXXVXIIPIPTTTJRYWEGUbUbUGbGGbUGbGGbaGUcEGGEGEGbEGUaVEGGEEGUEGbbbVbEUGbGGbaGUaGUaEdGVVUVZUWEGbGbGbEbEGbEcWcEWbWEGVUVEcGGcGcGUWEGSEGSbcEGWbEcGUWVEcGUWWEUGbGGbaGUaGUcEGUEVbaEGUVcUEGSSSaSSWbWbSXLUbSEGEEGYESYESaSEGSEGVZYbESVUYbSVUYbEGEGEGSbEGbEGQbEGSaSEGQWSEQVZYbEGSVUYbEGSVLUYEGSVUYbEGSVWYaEUSQYaEGUSQVWUFbSGQGGQYGSYGSEYbGSYbGLSYbGSEaFSGQEFPSGQEZFYbGSEVbFYQGGUSWWWEWWWVaaWcUSEGGEEGaESESGYESVWbYEGSYEGUSYaEGUSUYESVWbcFQUSGVUYGSVLQUYEGQSVQWbdQLQPDKacRSFFSFSFWSFGLSGFRSFWbZXFGRWXFGSRWUXYFGSRWXSFGRWUZaWSGXUZFacRSFGFGFGSFGSFGWSFGISFGIRRSFGWbUXFGIRWXYFGSRWUXYFGISRWXSFGIRWUZXYUbFGSRWaRcSWLUZKaRcSFGWLUZaLWSGIGIGIXSGSGISGIXRFcSGWcSGIWFcSFGIWWSGIXFKbZLXGIWFKLXGISWFKULXYGISWFKLWSGIXFKUZLaWSGIXUZFKQDYdFGXSYdFGIXSDUUKDXYCFGaDSREKDUWDadFSGXUZadFSGIXUZKDRRXbFYCGDSEVaRWaERSWGIGGIcGWcGWXSGIWSGILWcSGWLFDXSGIRWXSGIKRWXCSGKDRWRcSGWLDFZbLXDGIWFKLXDGISWFKUEcRGISLWbDFERcSGWLDFUZEcRYaGSQLUYGILSVbWWQKDDQRcUSEGGEEGaESESGYESVWbYEGSYEGUSYaEGUSUYESVWbXLUYbESVUYbEGSVQbFYGQSEVaWcUYESVWbLQWLaEISGSGPSGIPIDIUZUZUZDIKDFIIFYaCFGPRDUSDIQDVXVXVXXDKCKDQbFYXDGITITGOTOOIGGTOJGOTOIOJGOTOIOOJSXGXGOXGUXGOUDSSSSJOXGXGTIOOSSEYTJXGIXGJSOOYTJXGLIXGLJSOOJYOXGXGTSOIOEOOacFJOYGSGTIOEOOOOFJOYGVSGVTIOEOOOOVOOFJOdYGXSdGXTIOEOOOOUUFJYOXGXGTSOIOEOOOOVaVaWPRYaCFGDUSEYaGIUSDFOKaSCFGDTUZEaSCFGRDTUZEJEYaLGIUSDFOLaDSGITEUZFKRVOOOPOVVOJaFOYGRSGRTEOOOZUUOCPIOOVXVXaFJOdYGXSdGXTIOEOOOZUUOJORRKOObLUPDWIYYYYIIYIWYIIYYIWYIIYYIXYWJXYYYYdDXYXYDWYEEXYYEYEQWEYYIDQQDDWYIIYYIXYWXYWXEIYYJWJOWEJYYJYXDEDQEDYEQDQXEPXDWXDIWJIWETJYJJYTYZJTXDTEDTQEDTYEQDWITYZPTQIEIIIDQXYYYWYIYIPXYPJWYQIWYEQIQXYPEJOWYEQWZETQIDDOKROTDWYWYDWDWYUIYDWQYDPIJYWDIZDWTIPOTDIPWOZDFWFWETWWYDTTDFWTUEIYWYPWDIIIJYFWDIZDFWTIPOZDFWTIPRUYWODIJUYWODIQITXDUJPQJUYWOIUEYWODIQEODZdFTEIPOZRDFWFWDWDFWTXDRWXDFRWXDRWTUIXYDRWXYDFRWIXCYFDRWXZDTRWIPOXDTFZFJETTEEREWWWEEJIPPEEJPTDWIYIIYXIWXIWZXDWXDIWXDIWUJOZXTWZETQIUWYEQODTXDIWUJOJUWEYYRQFFOOFKDFIIFOXZDFTRWIPFVcRIDFKTKTTFFKTJETDEOTDETDFJLDIQTTXQQEQQQKDIQTXEFEITJDFLQERITJLQDFEIRTLJDFJRTEOYOYOYEYEOYLQZETYZEOTYQZEOQTYZETYLQKIZRTYZRDTYDLLZIRDTYELRZETYLQDIERITYJLQDFcERITLDFJOPERYILDFJOUWLDOTYIEFKQUWPERYLDFTJERUYTLDFJOWPJRUEYOTLQCKDJFRTcOYOYOYcYcOYXZOTYZOQTYZcTYQLZdOXTYZdEOXTYZRcQTYEKIZRcTYZRcDTYDLLZXIDFRTYELRZEcTYLQDIJRZEdOUUUTYYUQLLUPDIUUUERZcIWTYLQDFUJRUEYWWYWYWOEWYZEWTEYWOXLUYOUYEOQFUYOEWUEYWOLQKIDXTFURWXTFPURWXTDFPURWDPILOXZDTRWIPELXFUYOERWCKDJXZFOQVVEVVVaTVVFPTYOQEVWRdVVaPDIaaaDIaVaVREIYcGTTGTGGSGccGTTcaGNGGNZGTZGTTccGSGacGNOZGccTYYGZcGTYZGccJTYYGZcGJTYZGNcccNTYYNGNGJNNJDFZOGccNGcGIGTYYNGNZOGccKNGJcGIGTYYNGNGNGNZOGcFcFKNGLcGIFGTYYNGNGNZIGNcccNOGGGNTYYNGNDFGNGNGNLXZIDGNSNSGNGNOGGGNTYYNGNGNZODGQQSEGGGNGJKGSEDGTYYNGNGNGKNNNNKZODGXQdQXEGGGNGDdGIQXEGTYYNGNFGNGNZOEGccJDFGGGGNGEIcGDFGTYYNGNGLNQQNLQWUPYEGLILINDFGGGGSGEHLZGIDFGGNYEGLIbLINbDFGGGGSGEHLZbGIDFGGNPNGNGTNNGNYEGJLbIJLNbIDFGGGGSGEJHLZbGIDFGGNOTOTOTGNPbUXPbUXPbUXOLZDGbSbEGGGTYYGFGKKGGNGIPIPJaFYGRTEUZCKDGGNQXQXQXZOEGRcLQRcJLQDFGGGGNGERIcGLQDFGTYYNGNGNOWPPUWOWPHCRSJWOEZbZbZbZbEZbZbZbEZbZEbbEEbEZbcEZZZEZEZbEOZaEOOUEOEOEOUUEZbbbVOObUEZbZbZbaEZEOZEZbOaEdOVVUZZVPUWFZbZbFbFZbWFZcFWbaWFUZVZcWZcFUWOaFWKWWKbEUWWZFUUUUETWUFEWFUZacFKOOOWObUUOaWEOOcEEOEOVUbEWEWZVcEWbOWEOVUZUcFKPKKWbWbKOVVKTMPbFKWWKWcFWEFWEWFaVJEcEcOJWWEcJOFWEWaFJOPbFKWYWYWYKWYcEFWEYFWEWYFaVJEcYEcOYJWWEIcYJFWcEYFWbJOUcEJFWbcEJFWbOYOVYcEJFWbcEJFWbMOVOVPcFKMYMYMYKMYbEMWYWFWWWWEMWYFEMYFWbVJEcMYEcMOYJWWEIcMYJFWcEMYFWbJOPcEYMMUFUUUUWbWbUOJJUaJWEOOcEEOEOVPWFOEWFOWEOVKUbEJWFEJWZFVcEJFWbOPEWFJOUZUcEJZMMFMMMMWbWbMTMOVOVPcEaMFWbJOMQXbZMOEEOEOEYDMEUEJOMOETaSEJOVVVMTVVVVUSDOVEMTUSOEJMTVaSUbEJOVMTSVZEJUMTbUSEJLJJLYEJFJEFJEMTFJMESFIMJESFMYEOaSFJOVVEVVVMTVVVVUSFIVJEMTUSFOJEMTVaSUFbJEOVMTLSUbEMTJOPSaEcUZMTJOWKSaPFOUZMTEKWPSaEUZMTXJSaWEXUZMTJOKPPSaWEFXUZMTJObUSXEJLJJLFJEFJEYFXEFXJEFXJEMTFXJMESFIXMJESFSXJMEOacSFJOEMTSFIVJEMTUSFdJOXEMTUSFOXJEMTVaUcFKMYJMYJPEKWKbbFJSdZMKEKOVTTTVKKPPaEMWTYTTYWTcTWFSWMTSWKMTSWMTFZbEMWFEMUWFTcEMFWbTSEWFMTUZVJSEZcMTSEZcMTOWWSEZcJFMTUWSaEWFUZMTJOPScELUUXFLWbbLLMTMTLQJLOOLUcFSJXMEWbNVOLQbUSFXXXYFXFXFXMTFXMSFXMOSSFXMOacSFOMTSFOVMTUSdFOXMTUSFOXMTVaWKPSaFUZMTSaFRUZMTSOaFRZPMTPRKXLSOZbPMTFKVXSUcFXbOVMTKPRVLESdZOXMTSdZJOXMTFKKEPUWUWEPaERMATWYWYWTYTTYWATWAcAWWATYTYATATYcATWXMATYTYATATYWMATSAMTMALTYTYLTYALTZALTSALWcWWMTWWWWMWATYTYATATYWATcATWScALWLLMTMTLFcMRATATATRTRATWSAMTSARMTSRMTWScXWMTcRMAKTKTATAKTSAMTSAMTWSAKMTSAKRMTSRAMTWScXAWMTRMWATYTYATATYWATcATWXSAMTWSALMTWSWAMTLFSRWALMTSRcAWLMTZbERMAWAWAWXMWMAWMAWLFXMRWXMARWXMARWFERMLFWXEMALALALFMAMAKMALFREMAUWWWWFWWWWEMAUWFEMALFRWLXMAEWFKbLXAEWFKLXMAEWFKTLXAEWFKLXAEMWFKSTcRMFAKAAKEAFEAFLMAEFMAEUFEMAFLdELMAUWWWWWWFWWWLVMAUWFKERMALFWbcERMUATTLTTTFTTTTWbWbTERMWATYTYATATYWATcATWXSAMTWSALMTWSWAMTLFScRWMTScRAWMTSRWALMTFScERAULUUUFUUUbUWWLXAEUWFKUTMYUUZQVJSFXZAAZZAEdZXdZAXdZXETFMdAXdAYXEMMMFdAMYXEFdZXEMTSFZXAOAAOdAXdAXEdZAXdZALXdZAXETFMdAOXdAOYXEMMMFdGOYAXEFdZAXEMTbFSXAMEOSFXAJEMTOaOSFXAEMTSFXAJEMTJaaSFZXAJOJOAJAJOdAJXdAJXEdZAJXdZAJLXdZAJXEYFMdAJOXdZAJTXEMMMFNdAJXMOEFdZAJXEMTSFdOZAZAJcUEUUUTMMUWOSaEAZMTSFaARZEMTKSaAFZMTESaAFRZMTEJKKVSZcAFMTUOJVJVXSXZAFORMTUJEVXJSFaARZEMTSaELAOUZMTVJXXKSaRdAFUZMTEJbUSFXAJAJAJEXAJXAJLXAJEYFXAEFXAJEFXAJEMTFGXJAESFGXJOAESFSXAJMEOacSFAJOEMTSFUAJOEMTUSFdAJOXEMTUSFOXAJEMTVaUcFSJAXXAKMMKEKWKbbLSadAEZMFKKVKOTOTOTKKRScRFUAKAAKUAaAULaAUFaAEUFEUAFLWbELAUFELAUZFaELAFUZERUALFWbTLMXbAaWXbAEaWFKMMMMYLXbAEMaWFKULaWAEXUZFKMTRSaEcAJOJOWJJJOKOOJOUZbOJOJMOTTOMTJOQJLOOLUcEYGJLASFWbNVOJOPSLXcUAEAAEAEUaAUWaAUZaAEUZaAEUZWFRaWAUZacAWUZKacRAWUZaWAEXUZFKTLMXbAaWXbAEaWFKMMMMYLXbAEMaWFKULaWAEXUZFKMTVQJSFdZXEMTSFdZAXEMTKSFdZAJXEMTKOQJWKSXZAFORMTEJLUWLSaWAEXUZMTFKJOQCQaFSXJVJJVdJXdJXEdSJXdSJLXdSJXEbZFXJEFXJSEUFYXJSEVFdSJXEUZKWPYaFUSYaFRUSPXYaFPRUSVXJLERVXSZFRPUWEJaFdSJXEUZJRKVZRESccJFMMMLMQQMMTMYYKXYbFMaRDLEMPUWWUWMMOQNaFSXJVJJVdJXdJXEdSJXdSJLXdSJXEbZFXJEFXJSEUFYXJSEVFdSJXEUZTMbFXJEVabFXJOEVaOSSbFIXMJEVaSUaFdSJXEUZMOKWPaNSFMUZaNSFRMUZPXOSaFRZMTNPVXJLEROXZbSVTYRWNPEJNaFdSJXEUZMOJRKIQadFSXUZKPRMVLZMXDQQDDQNdDXdDQXdDXNYTdDMXdDMQXNdDQXMMdDXNTYRFZMcNTYZMcDNTYKENYcSMDFQZMdDXNTYFKWUEMLPYYbPPNPPPDFPPPPaEMLYPbNDFTPbUXESaLNPUZMTDFQXERNYcSMLQDFPUWQTbDFXMJFXMOEJVaVaJMUNJKPRPRJDQSadFNXUZMTKPROWLSZbMTFKPXQINPENQaFSXJVJJVdJXdJXEdSJXdSJLXdSJXEbZFXJEFXJSEUFYXJSEVFdSJXEUZKWPYaFUSYaFRUSPXYaFPRUSVXJLERVXSZFROWPEJaFdSJXEUZJRKKVXSZFROWPEJLTKXbFVaRWEJLSKXPbFaORWEJLSUMOKUXYbAFSRWOTVEJLVREYAcJJcJcJZAcAcJAcJSKYAcSYAcFSYAcJSFLXYAEJaSKYAaSEJKYdAEJQXSFEYAcJSFLQbPWLYAESFKLYAEUSFKQLXYAESWFKJaPKXYAFPSRWEJLaKXYAFaSREJLPUWVZKXASFFOMMRRMEJLMMMMMTMYYKGXYFOaRAEJLMPUWWUWMMOINKVXSZFROWPEJLOKVXYAFaSRPUWEJLMOPTLbGWEYYEEYAXEWXEMWXEWAcGEXAWGEXYAWGXEWAaFRcGDYAWbcGDKYAWbXGbDKaARWGXbEaWAFKSUENXAbRWcRALWbDFNNNNEcRANLWbDFMUEaRcAWLUZDFMEXGbLaARWDFMUNVQMJZEdAXDTYZEdALXDTYNGGJKMZEdAJLXDTYGNKQUJUEMRZcAJTYLQGNDFUWTEXGbLaARWDFMUNJOQPLbYTCAEMWWMWEMEEMWAMAAMXAWWAEMEMAEAEMXAEWDWAMAAMCXAWXAEWXAWCDWAMAAMCXAWXAEWXAWCDXAWCDZWAUAAUXAWXAMWMWAUAAUXAWXAWXMAWCSXAWXAUWMSXAEWXAEUWMSXAWXAUWMCSSDTWAMAAMXAWXAWCXTAWXTAEWXTAWCDXMUUASWWSCSSScDMATXTXATATXCSAMTSAEMTSAMTCSDAUXUCUUUYMMUWSCAMTSDACMTUWWSDUAXAAXCaAUaAEUaAUCYTDAXCDAMXCDUAMTCDaAUCMTSDWaAUaAXUCWWWMTWWWWYDTWAMAAMXAWXAWCXTAWXTAEWXTAWCSDXAWCDXAUWCMDXTAWCSSDXUAAZWaCaaaMTaaaaFRacMCATATATCTCATSCAWWWMTWWWWSCMTWZUCMAWcCMWbTcCMAWbTScCWMTUZSaCAUZMTWacCMAKTKTATAKTSAMTSAMTSCAKWWWWMTWWWWSCAMTWZUCMAKWcCMAWbTcCMAKWbTScCAWMTUZSacCAWUZMTSacAWUZMTKSXaCAUZRWMTSacCRAARARAWCAKCAKRCRAWbUXCARWXCAKRWUXCAKURWXCAKRWUZTMXbCAaRWXbCAKaRWYXbCAKMaRWUXaCAKUZRWMTSXaCAKUZRWMTSaWCAEAAEXCADACDACXbDUWAXAWCUUUUDXAUWCDWAXCUZTDMWaAXXbAaWCMMMYDXbAMaWCUaDWAXCUZMTXFSaDACUZMTSaDAKCUZMTRFWWESacAWUZMTDFFQVJSFZXACAACdAXdAXEdZAXdZACXdZAXEMTFdACXEFdACYXEZFdAXETYFdZAXEMTSdFZXMTCSFZXACOCOACACOdACXdACXEdZACXdZACLXdZACXEYFMdACOXUdAXOTEMMMFUdACXOTEFdZACXEMTSFdZACXEMTbFSXACMEODSFXAMTCEOaOSFXACEMTDSFXAMTCEJaaSFDZXAOAAOdAXdAXCdZAXdZAJXdZAXCLdZACJXDdZAXCEDdZAXCEMTDdFAOXCEDdFAOYXCEDZdFAXTYCEDdFZAXCEMTDSdFOZZAUUcUTMMUCEUUUUWOSaEACZMTKSFaCARZEMTKSaCAFZMTESaCAFRZMTEJKKVSCZcAFMTUOJVJVXSXCZAFORMTUJEVXJSFaACRZEMTDSaELACOUZMTDVJXXDLSadAXUZMTFKCEUDScFAXAXAXdFAFAZFAXbYcFAbcFAMbcFAXbMECSXbALMSdaAJZXMCSdaACJZXMScFAXbMCESaDOdFXdFAXCEOOOOVDdFAOXCEZTMOVOVDbFXAMOVaCEOVDScFAXbMCEOTVUDcSFXAAKKKKMMKWKbbLSdAZMFKKECRRCRKRVKOTOTOTKKRaERcMACTCTATACTSACWWMTWWWWSAMTWXSACMTWSACLMTWScAWMTLDFScRWMTScRAWMTFLSWAXMTFKSRcAWLMTDFZbLDXMWCFKLDXMAWCFKTEcRMACLWbDFTESRcAWLMTDFUZDXbSLUAAQKOMOTTOOVOaaSKaAFOULMTORWWOOQJCOQOQURcEMYAFWbLQOTVOQPaERcAYCMMMCIMMCMMITCMMSCMCMCMNSCMTTISCMTSACNWWWCNWWWIWWWMTWWTWWWWWGWWGIWWWSACCIMTTGGIGIWWWXSACNCNIMTTGGIGIWWWSACLLNCLNIMTTGGIGIWWWSACWWNcCWIMTTGGIGILLLFDSAIRWcRWcRIWIMTTGGIGSAIcRWcRKWcRIKWIMTTGGIGIGIGISCcARRKGWWGIGXADKNRWGMTTGGIGISARCWWNILLIRcCWLIMTTGGIDFGIGIGIZbCLXASSEGWWGFGKKGGIGLMXDWGNFKGGICLXASESENGWWGFGKKGGIGLMXDAWGNFKGGITGNGUGNGUCcERASSNGLLGFGGGGWbWbGIGEMcRALWbGNDFGGITTTSCLWAEENGXXGFGKKGGIGERcAWLDFGMTTGGIGIUZUZUZJOQSFdZAXEMTSbFXACEVaMTRNVSFdAZXEMTURSAEZcMTLQUWWSFaACRZEMTQVXNWSaFACREUZMTQVXIKOGOGQVMZDdFXCTYGNUMZDdFAXCTYGNUVKKUMDcFYAbCGNOTVKRURcSAECECNGMMGGWbWbGGLQLQGOTVTVGUIDGGEMRcYAWbLQGNDFOTVTLDXbAMIMGaaGGWWGCGFGKKGGNGSUSUEXaSACLMUZRWDFGGIJOQJOQJOQObLMEQTJXXXXJJXJTJYJJYZJTTXJJXXJZdTWTYXTTQTYQWTYQWTJYJJYXTJZJTZJTQWZJTQSWEJZZJZXDEDQEDZEQTDQXEDQXEWEGJZJZGZGJZXDGEDGQEDGZEQDQTXGXGYTTETTTWETJYJJYTYZJTXDTEDTQEDTYEQDWZGSTGGQQGEGGGRFMTDWYWYDWDWYSDWZTXDGWTZDWTGMZDWTGMZDJWTGMJTWYWWYDZWTZKWTZWTDSJWZDTJGWZDTJZWTDGJMZWTGDXMDTGDMTFGEKWKMTDGJMZDTGEJFWWMJETWYWWYZWTZWTDZFWTZFKWTZEWTDSJEWZDTEcGJWDFTEZJWTDFGEMZdJJQQTTQGQQQKDDQMWETJYJJYTYZJTXDTEDTQEDTYEQSDQXETDQXGETDWTYQEGXSDQGFGJFFMTMTFRFWWEMZWJTGDFFcaRMFDKTTKTJTDJTDSDFETJEDTJETDGLQDGTESDGEMTKSDGQEMTFSJEDMTLQERGJLQDFTRJMETVTVTVSETEGTETVGDGSFTGSFKTSEGMTDLQSDGEMTSDGVEMTKSDGQVEMTFSJEGDMTLQRSJEGDMTLQaESRGLMTDFLSDdGEMTFKWESLGMTDFQLSDGEMTFKQVWRJMTEVYVYVYEYEVYSEZTEZGTZETYGDZMFGTYZMFKGTYZMEGTYDLQSDZGEMTZDMVGETYKZDMQVGETYFEZMJGTYDFLQKZMRVDDFWWGWWWTWYYWWQEJEJWLMWETJYJJYTYZJTXDTEDTQEDTYEQSDQXETDQXGETDWTYQEGKRMZDWTGMZDFWTGFJXMZDTGRWEJSDQXGEMTFKZKXMDFVVGVVVdRRVDLVVEVVVaTVVWLSDGEMTFKPXQVUPNLXDSbGGbbGYbSYbSWYDGSYDGbSYDbSWFRcYDSWbcYDGSWbXYbDGSRWcYDGSWbFKEXYbRWDFGLXDbSGIGGIYGSYGSYbGSYbGSWYDGISYDGIbSYDbGSWRFcYDGSWbcYDGISWbFEcYGSWbDFcYDGISWbFKEcRYGSLWbDFQFYXbSEIMEcYLbDGNRIKRIEYXbGSDMEcYLbDGNIKRKRMLWDYIbIbIbYIbYIbcDYDYIbDYIbXRFcYDWbcYDIWbFEcYWbDFcDYIWbFKSEGcRILWbcRINLWbDFGGGGGEcRGINLWbDFEcRYLWbDFGNEMcLIYYQJWbbJGJNNJJDFFJPaERcGWLDFNERcGYWLDFNZNERcSWLDFMERcSGWLDFMIZZNVERYcGSLQDFWVTQVJERYIcGSLQDFWTJQTERcGIWLDFNEXbGILaRWDFNSVJTTKMXZcDFTYRWGNDLEJRMWEYbbYbYbEYbEYbSGcEWbcENWbGcEGNWbcEYWbGNXLMYbGNMYbEGNQMFYbEGNWMcEYWbGNLQLPDMWYbXGNMXYbWGNDMcDYIWbGNKDFIIFMXYbDFIRWGNEDIMRcEYWbLQGNDIKJWMFYbRRTTTETTTNGGTVQTXXTMRZEdTYLQGNTPDITTTDITTVLbMWETJYJJYTYZJTXDTEDTQEDTYEQSDQXETDQXGETDWTYQEGcaSDGQEMTSDGQVEMTVZDMQVGETYWSDQXGEMTVaKRZMVcWGTYZMVcDWGTYFJXZMbDVGTYRWEJWSDaGZEMTQVXFKWMLZDIPbUbPUbJIIIPTIYYYIIPFIKPPKIPIPNGIPIPJaFSGRTEUZDIKIPVIQXQXQXXIPINPUJRMACWEYbbYbYbEYbEYbEWYHbHbHbYbYHbcYWbcYWbEYWCHbHbCbCHbcCWbcCWbcYCWbcYCWbGScEWbcENWbNcECWbcEACWbcYESWbcYEASWbcYESWbcYENAAAASSAAWbWbAACcEYWbcEYWbcEYCWbACGNGNGNXLMACYbYbEYbCEGNNAACACMACYbEYbEHDYbHCGNNAACACACQQQMACFYbEFYbHEFYbCHEGNNAACACWWWMACcEYWbcEYWbcEYCWbGNNAACACLQLQLQDIKMXYbRWGNMXYbFRWGNLKMXYbARWGNMXYbAFRWGNLQMcFYbGNKPRQMcFYAbGNKPRCIAKGIXYbFSRWXYbFNSRWAHIIIIPEEGXOYbSINRWAHELQMcFIYYAAAAbbANGGAAKPRKPRACAQGFYXbISEAHKPRNRcYEGAAASSAAWbWbAALQLQAHARcMEYAGWbLQAACDIKDIKDIKOVTDALdMQXFKLdMHQXFKCAEEGREcJFLQAHAACACDALdMQYXFKLdMHQYXFKCAEEGREcJYFLQAHAACSSSACaaaDALSdZGXMTFKLZMdHXGTYFKCAEEKGSXZFRTAHEJLAACWWWTICCVCVVAVVVICCACDAWLSaGZMTFKQVXWLSaGHZMTFKQVXCAEEKGXZbFVTYRWAHEJLAACINININJNRcYEGAAASSAAWbWbAALQLQAHARcMEYAGWbLQADIKKIKAACACOTVNVONVO'),
+    limit: () => unpack('IQbEYBXGULNULGLNTUNLTNMGLNLTTGLNGNLTNLNLXTXXXLLXLXLLUXXLNXLLTXXLXLMMTXXXNXLLXXGLGLGLXGLTXXXUGXXLGMTXXXNXLXGLTXGAZLNXXNNXLNLNLNXLMNMNLMNLMNXLNSNSNLSLLSNLSLLSMLNMXLLNXLXLSXLNGSXLNLNLNXLNXLNUNULNULNUOXLNXLSUXLNXSBLNLNBLNBLNUNULNUOBLNSBLNOBLNZBLNBLNSSZOXBNXOBLNZXLNLNLNXLNXLMNMXLLNXLXLSXLNMXLNSBXLNXGLNBXLBNUGNUBBBBMMAMTXXXXLLXLTXXXUXGNXLLXXLTXNXBLBLBLXBXBLTXBNNXLLTXXLXLMNBXLXGLMBANSXLLXLULULUUXXLMXXLSSXLXLUMSSGNSXLXLUSSNSXBLXBLUSSSNSXLXLUMSBSSFTAMXGXXXBBXBXMMMXXBSNBUXXGGUXXUUXXGUXBGUUGUAUBAUBMAXAXNAXBGZAXAXNUAXYBAXNUNUNUBXNUOXGNXNUBNAXUBAXZBAXMMGXXBXMBMYAXAXYNAXBSGAXNUBUNMTAXXXZAXAXAXUNGXBUYXBSAYXSBTAXUGNYGXBDNNDNBDBBDNBDBBDTBNTAXXXDDXDAXXDNXXDNAXXDMNXBDBDBDXBXBDTBXXDNASAXDNDNDNBXDNMXDGXDNBAXDGAMXDBBXDGNUNUGNUHDUGDGNUXDNUXDGNUAUXDNXDMNGMANXDDTXXDXDMGTXNTXBNNXDMBANSXDXDUMSBSSSMTAXDDXDXDZAXAXDAXDUSGCXUBXCNUBNAXDNUBTTAXDUGNAMUXYYYXLLXLXYYYXYNXLULULUXLUXLUYSXLULULUXLXLUYXLSTXLLZXXLXLUZNXLXLSYNGYNXLLXXLSXLNXLNUTXNSTXLUNYNXBLBLBLXBXBLZXBLNXBLNSTXBNSYTXBNSMTXLLZXXLXLUNXLUYXLSTXLUNMTXLUGNYTXBNSMTAXDLLDLDDLXXDXLDDDDZLAXAXDALXXDDDDAXLDDDDDDUUSGLXBUCXUBDXLBNUCNUBDDDDNNAXLNUDNUDDBDDDDTTTAXLDDDDDDUUDDGNGNaGFNSBDVXVDXDVBDBDXBDBBDVBDBDXBDBBDVBDdBXcBDXDXBDBDVXVXDVXCVXBVBDXdBDXcSBDBDBDSBSBDVDVBDVBDVSBDVcYBDYBDVEcNSBBBXSBNSNSBVBVBVBVXSBVNSBVcNSBNSBVcNSBLBLBLBLXSBLNSBNSBLVLVBLVBLVRBVLSBLVSHLVBTcNSBLSHLVBTcNSBDBDBDBDXSBDNSBNSBDVDVBDVBDVBDVXSBDVNSBDVcDNSBNSBLESDBNVHLVBETTEEMcDFTXTXTXLTXFTXDFTDFTVXVXSVTSVTRTVLFSVTERTVLDcDFTXERTVLDScDFDFVVVcDFNDFNVTVVNVVcEALTXTXLTXLTXFATXADTXALTXDEALTDEALTVXVXTVXRTVLLTVXFATVXAUDXTALTVXDEARTVLDcYEALTDEALNTDNEYALTVARNTLDNNNNcENSBLBLBLBLXSBLFNSBNSBDNSBLDENSBDENSBLVLVBLVBLVBLVXSBLVFNSBVNSBDVSRBNLTDENSBLVDcTBDFXDFMXNAAETBLVXRMVLNAADDAAMcEALLFAADALDEALTXTTTDTTTEAYLTLLTZLTZLTFZATZADTZALTDEADTEZATDUEALLFAADALDEALDEALDTEALVXDEAYLLYLYLFAYAYDAYLDEZALTALVXDTTTUEALDEAYLDTSGcDFBDFBXUDFBDFBXUUcDFBNERBNLDUDFBNERBNLDUUNVVVVcADFNBADFNXBUADFNBADFNXBUVTTTZEALDEdAXDTVVEALDEdAXDTVVGNUUUEANSLVXXVXLVLLVXLVLLVdLXMXLVYVYLVLVYdLVXdLTVTVcLTVRTVLLTVXdLTVXXSLVLVLVSLSLVMdYLXdYLTXGSXLNVNVLNLNVTdLXdLVXdLNXTdLTVXNSdBLNLNcBLNRBNLBLNXTdBLXdBLVXdBLNXTTdBLVXNNXSLVLVLVSLSLVMdLVXdLTVXdSLXMSBdLNXdGLNXMTTBFNAXSVVSSVBdSXdSGXdSXBMdAVXdATVXGAdSXBMSAdNXBMTMdADTVTVDTVDTVASDVXXTXXXXADTVXSGdBDXdBDNXNAdDNXBTdADTVXGNSAdDNXBMTNAXSLVLVLVSLSLVBdSLXdSGLXdSLXBMdALVXdALTVXGAdSLXBMSAdLNDNDXXDBDDDDMTMTDMEdAVLTYLLLTYLVLTYLVLTYLUVALTXYXXXXAXYLYLTXXXXAVLTYLUUUXXFVdATXdAYXUdVADTAYDUXXUUdAVLTYLUUUXXUDUUSGVEdBXDEdBLXDUEVdBLXdBLNXDUUUUNUUAEVdLXdLNXDUUUBUUUTUUEdAVLTYLUUUXXUDUUUGNUUUFAMUXYYYXDDXDXYYYXYNXDUDUDUXDUXDUYSXDUDUDUXDXDUYXDSTXDDZXXDXDUZNXDXDSYNGYNXDDXXDSXDNXDNUTXNSTXDUNYNXBDBDBDXBXBDZXBDNXBDNSTXBNSYTXBNSMTXDDZXXDXDUNXDUYXDSTXDUNMTXDUGNYTXBNSEMTAXXXZAXAXAXUSGXBUXBNUNAXNUBTTAXUGNMTAXUGNMTAXLLXLXLZAXAXLAXLUSGXBLUXBLNUNAXLNUBTTAXLUGNTAXLMBMUNMTAXDDXDXDZAXAXDAXDUNGXBDUYXBDSAYXDSBTAXDUGNTADXMXLMBEEEEMUNMUNEZMEAXLULUULVUXXLXULVVFdAcAUVXUAADVVAXULVVVDVVGNUEXBDEdBXDXUDFBDFBSVNVVEXUBLNTBLNVDVVVVEAXULVVVDVVVGNVVVTAadDFcDFMVEdLMVMVSLVXXMXXLMVXFdMVXdDMVXdLMVXDGaVEdLVXDaVEdBLVXDaVEdLMVXDBaUVSAENdLXdLUXDNNNBNNNMAEdLNUXDBMdADFMVYVVVVVBVVVcVAEMRVYLDBVNSVaVaVaMEAXULVVVDVVVGNVVVVaTVVSEAdLNUXBDMTRWKTAaDFMYFMYMYDFMYMYFMYDFMYMYFMYEMYDGaDFYFYDFYDFYEaYDaBDFYFYDFYCFYBCFYBCaFYBbDFMYMYFMYEMYDDFMYMEaYDCaFYBSUADFNZbNbZbFNbZbNBENbZbDNNEGNbZbNDNNENbZbDNNBNNADFBZAENbDBADFNZbZbNZbcFNbBENZbDEMZbGDENZbDBAENZbDBMADFbAEUbDNAaDFUBGZADFbAEUbDYNUaADFYBUZaADFNFNBDFNEGNDDFNBAENUZbZbUZDUZUZBUZUZUZADFNBUZNaADFBUZaADFYBUZAaDFMYMYFMYEMYDDFMYGEaYDaCFYBaDFMYBMYAbDFAEbUDYNAaDFUBSGaADFNBUZUNMTAaYYaYaYZAbAUbYAaYUSGaBUZaBNUZNaANBUZTTAaYUGNSDaANBUZaAFNBUZDMTMTDYMaADFPTFPTPTDFPTPTFPTDFPTPTFPTDFPTAUDFPFPDFPDFPbPbFPbcDFbUDFPcDFbUDFPcDFbUADFPTPTFPTDFPTDFPTTADFPAcDFbUNBDFPbPbFPbVDFPCFPbBADFPbPbFPbBVDFPVDFGPVDFPBaCFPBADFPBNCFPBADFPBGGCFPbBBcDFNbNUADFPbPbFPbVDFPDFPbaADFPADFPTADFPbTUAVDFPGCOFbNBTGSADFNPUbUbPUbObNPOFbNPBODFbNPOcDFbNPDOFbNPBAODFbNPBAVDFPUGMAObDFPGTaADFNPNPFNPBODFNODFGNDFNPBAZUODFNcDFNbODFbNPBUZUZUZADFNPBUZaGCFNPBAODFTNMUZZMTAaDFMPMPFMPDFMPDFMPGaDFPaCFPBaDFMPBNAcDFbBAaDFPUBAaDFMPBNNAaDFPZUVDFSPUBSSSMSTAaDFMPYPYMPYSFPMSDFPMDSFPMGaDFPYaCFPYBaDSFPMBSZANcDFbVDFPUBNNNAODFbNPBMUaAODFNBUZMGaFCPYBAMUNKMUAYDDYDYDTADFADFYAYDTSGaBDUaBDFUNAaDFUBTUAYDTGNZAMDFUbbbNbbbBbbbaTTbMZAdDFUFUDFDFUcDFbcDFbaATcDcDFTTTAEcTDUcADFbTYSGacBDUZaCcFBUZNaAcDFBUZTZcADFbTYGNMTAYUGNbMZcAbTYGNDDVNYBDFGFGDFDFGZADBADFBADFBSMADFYZADTYGASZDBMMZADTYGNUAMYDNBTAMYDFNBTbPMZAODFPTYGNTGcBDFYFYDFYCFYBBDFYAZcDYcSDFMcBDFYAZNAcDBAcDFBSAMcDNBYAcDFMYBNSZcAMDFPPNPPPBPPPbPAMODFPNBPTaYPPUVMZADTYGNPMZAcDTYGNPUMEYUAPbPbPbAPTaaTaPPTaPPTTAPbPbPbbAPAPTAPUbUbObPPUbbAPUAOTPUAPbPbPbaAPAPTAPbTUAPbTFDTAaPYPYPYaPYaPYZAPbAObPYAaPYUTAaKPYPYKPYKPYaKPYaKPYZAKPbAOKbPYAaKPYUTAaDKPYPYKPYJYDKJYDKJaYDKaJYDKZJAbDKAJUbDKYAaJYDKUTAaPYPYPYaPYaPYZAPbAPUbYAaPYUZADFObPJUbKFOKbPDFDFDFTYTYTYDFSGEUBPZbZbPZbBPZBPZbDFaBPUZaBKPUZaLBPFUZaBPUZDFEaPUZDFEaBNPNPZbBNPOBNPOBbNPBNPUZFDaBNPUZaOBKNUZaJBNDKUZaBNPUZDFEaBNPUZDFGEaBPUDFEYaBPUDFTEaBPDFNEaBPYDFNUTEAUNPZbZbPZbNPZNPZbBaNPUZaGNPUZaNPUZBDFaANPBUZaAJNKBUZaALNPFBUZaANPBUZDFEaNAPBAPYBUZZTDFTTTTZEAPUbUbPUbObPADFObPJUbKFOKbPDFDFOAbPDFaEAPTYTTTDFTTTTTEAPTYDFUEOAbPDFTYZAENObPPSUbDFNNNNGNEBOSbNPDFNTYYNGNTAEaPMYdMMMYdMPMYdMPMYdMVFDPaMYadMPSaKMadKMdJaMDKJaMVDKaPMYdMVVDFVVVGPEaYDFEadDFVEPaBYadBDFVVVVVEaPMYdMVVDFVVVVBVVSZEAUPbdPNPbdNPBUUUDFUUUUVVEPANUbBAdNUBDFVVVVVMVVUVEaPANBAdBUZZVDFVVVVMVVEAaPMYdMVVBVVVDFVVVVMUVVNVVXTADaMYMMYbMabMaGbDabDBabDMaBSUADNbbNNBNNNADbNBMUaADNBUZMAbDMaBMUNSaADNBUZMTKSaADNBUZMTTbADFMPMPFMPFMPGDFPDBFPDFMPBVADFMYaaaaaBaaaaADSFaMBADFMPBVaZNUADbFBADbFPBVADFSBPUYNMVADFPUGNYbADFMPBVaMUNWSaADBUZMTTADaMPYPYMPYMPYSaPMaMPYGDaPYDaBPYDaMPYBSZADNPbPUbNNBNNNAODbNPBMUaADNPBUZMADaMPYBMUNSaPADNBADdBUZZVMTVVVVKWSaADNPBUZMTVSWaADFNBUZaADFNPBUZVMTWWWWKTAbDFMFMEMYaaDaaDFMaGbDFabBDFabDFMaBSUANbDbDFBNNNAEbNDBMUaADFNBUZMAbDFMaBMUNMZAcDFTYGNMETbAaUTbALaUDEGNGNEESVAZDFNFNDFNDFNBZDFNZMDFGZDFNBbAPDFNTDNUBPPPUADOFNPBaAZDFNBPUTMbADFVabADFPVaMUbADFMPBVaNUVAZDFNBPUMTTbADFMPSFLMBEEEEVaVaEEMUNMUNEWKMTbADFaUGNEMVZADFTYPUGNETEAPbLMYMYSLacaMaaLMYaSaLcMbLMYaGPbLYaPbBLYaPbLMYaBFDbAMPYBVabASKPMBVabAJMYDKBVabALMPYBVaDFSUEANbLPbLPZBNNNDFNNNNZEAbLNPZBDFVMUEaAPLNcBUZDFMEbALMPYBVaDFMUNcUAMDFKYYKKYFYYKYFKFKFKYFKSDFKPKPPFFKPDFKDFKNPNPJNKNPFFKNPENPDFDYFKFKFKYFYFKEYNPSDFNNNNGYDFKNKNNFFKNENPSSDFSSSSENDFSEYDFNESBNPNPBNBNPDFYBNSYBKNSYOBFNSYBNSDFEYBNSDFMDYFKFKFKYFYFKSEPDFENPDFEYDFNEYMBNGBSSBBDFDFBTVADFKMKMMFFKMGDFKEBDFEMDFBEAMBDFADFKMYMYKMYMYFFKMYGEYDFEBYDFEMYDFBEAMYBDFaSADFBEABDFMNEANBDFSEAPBDFEAPBDFMEAMPNBDFAEPMYMYMYFDPMYPKMYPJMYDPMYDFGEPYDFEPBYDFEPMYDFBGaYEPDFEPBDFEHPSBDFNMNNNSMEAYYYADFYYKYFKDFDFAYDFGSEBPDFEBNPDFNEYBNSDFEAYDFGNEYMPATTATTNVVTVSVTVDFTVTVTVTVbMTADFKPWYPWYWKPWYWWPWYWFWWdFKPVFKPWEPWYWDFWWWWEPWYWDFWWWWWWZEADFEAPDFZEAPDFEAPUDFEAPWYWWWDFWWWWUWWSGEWBPUaBPUDFWWWWWEOBWZWNPWWWDFWWWWWNWWWWEAWNPUOZNPBWWWDFWWWWTWWETAPWYWWWUWWWDFWWWWGNWWWaEAMTNBDFWEANSPMBDFUWWEANSMBDFEANSPMBDFUWWMZEAPUWUWOWPPUWAFDOWPOKWPJUWDKDFDFAPUWDFTEAPWDFEAPWYDFEAPUWDFTSGEBPUWZDFEBOWZNPDFNEANOWZPBDFTETAPWYUDFGNTEAPMWYSWaMBVVVDFVVVVMZNVVVUAMDYFKFKFKYFYFKSEPDFENPDFEYDFNGEYNSDFEYBNSDFEMYNDFBTVEAMBDFEAMYBDFaNNEAPMYBDFNSEAMYNBDFTVaESAVPNWBWWWMTWWWWDFWWWWbUWWTEAPMWYBDFMUNWVTADcFKMYMYKMXYXYMXYKMYSKXMEMYFFKMYFKMYSKXMLdMYXSLaMFLLcFKMYSKXMLLGFEcYDEdYXDLLEdBYXZBLYFDDLLEcLMYMXYLFDDLBLLZNFAcDBEAcBDLLEdABXALSBFDDLLLSSEAdNXMLNBLLLFDDLLYYEAcLMYMXYLBLLLFDDLLNSNSWUEAMPYYbNPPPBPPPDFPPPPaEAMYPbNBDFTXPUbEAMYLNBDFEAMYLPNBDFaEMcAYLbGNDFTTEAaMPYBDFMUNXTEAbSLPMaBDFMUNMEZcALLLLTYTYLFDDLGLNNLLLOWPOWPMZEVALXXLXLXLbAXXXALAXLLXLXLAXLXALLAALdALUUUcUFbAXXXVAAXAXVVAXUVXADDAADbAXAXDdAXUVdAXUbAXLLXLXLVALdAXAXLVVdALDDDXXDDUUDaETAXLVLLVdLXdLXdALVLVLVALVXYXXXXALVXFTdAXdAVXTTdADXdADVXTTdALXdALVXDTTbEAXDEAXLDTVTEAXDEAXLDTVVdFADTVTVDTVDTVEATVALTVSADTEEALTVXYXXXXXDXXXSEALDTXEdATLVLVYUUcUDUUUEbAXLLXLXLVALdAXAXLVFVAXUVdAXUVdAXUDbEAXULTTTTDTTTaTVVEdAVLTXDTSGbEXBLULUBLUBLUFXBUXBDUXBLUDacDFBDFBVUEdBLXDUEXBLUDVaaEdLXDUZbFZdBDNDNBDNBDNXBDNEXBNUXBLNUTXBNUEacDFBNDFBNVUEdBLNXDUTEXBDNUVaaEdBLNXDUZbGEXBLDEXYBLDTEXBDNEXBLDNUTNVaVaVaVaNbFAXDNUNUDNUDNUGXDNUXBDNUOXDNBEAXNUBAXLNUBAOXDNBEacADFNBADFNVBUAEdLNXDBUAFOXDNEBVaaAEdNLLVTXXTDTTTBTTTUZZTZEbAXLLXLXLVALdAXAXLVFVAXUVdAXUVdAXUDbTEAXDEAXLDaTVVEdALTVXDTEVdAXUDTYAbEZNXLXLSYNDNNNNVaVaNGNTbEXBLDVaNSUNTbEGdBLPWPWPWLPWPWPBLLBPBPWLBPWPBPWPPRALdPWPdPWPPRdLMPWPMPWPRPRPRLdBPWPPdBPWPAPRPRXKFAMBADMBAFDMPMPDMPDMPGFDPFBDPFDMPBFKRWAMPYBASPWMBARSDPWWMWWSDPWMBRWRWRWKRWRWKAJMYDKBBGJWYDKRKDAFDMPBKDRRRWGLdBPWPPdBPWPAPRPRPRKDPRPRXASDFLMBRWVcFXADMBADKMBEKKAFXDMYEMYDEKBKKKKcEALMXBDFWEALdMPBDFEALMXYBDFWEALSPXaMBDFAFdDKMYMRYKXKEKBKKKEGdLBPYWYPPPXPAPPPDFPPPPEALdMPWPPdMPWPBPRPRPRKDPRPRXAFDMPBRWPRJRVaVaKVaVaSUNLcADBWbADdPBXKADbFBRKWEcABWbDFPKFXAKbDbDPBKKKcADKPBWRKbAJRZbDKBKRLPPKJRKVKKPPKNNNPPAFXKbDNbDNPcENPDWRKbJNRZbDKKRLPPKJRKBJRKJRKJRKJRVVKVVJMRRRRUURKMUMUEbALXNUWOZNPdOWNPPBPRPRPRVacPPRKDPRPRVAXFZDNRBOWPPRJMRRKMMEGbLdBPWPPdBPWPVacPPRAPRPRPRKDPRPRXbAFDMPBVaRWPROKRSSSNPKRSUJRKHJOWTFaAMRYMRYRYAMRYRYMRYAMRYRYMRYGRYALaAMYMYAMYAMYGaYAaAEMYMYEMYGEYAGEYAGaEYAaAMRYRYMRYGRYAAMRYRGaYAGaEYASELAbAbAbARbLAbELAbELAbYFGbRAEFZARbRbARARbLaAZaAEZaARZEZELAbYFGaRAEFaAMRYRYMRYGRYAAMRYLGaYAaGEYAaAMRYEbMELAYFXAYRESXcQSEZAAZZATFAMYMEMMMFAMYEFZEMTSZEALAALFAEFAETFAMVVYMEMMMFGVYAEFZAEMTFZMTEVSFZAEMTSFZAQAQAQEZAQPZAQZAQEYFMAQVPATQEMMMFUAMTVEFZAQEMTSFZAQEMTbFZMTEFZMATERSEZMTSEZAMTQVLcSEZMTSEZAMTQVVadbZMEALAALFAEFAETFAMEFAMQEFMAETaSFAQVVEVVVMTVVVVVSFAQVEMTFZMATEVabQFZMTEFZMATEcVVRZFMARbRbARbARbLMAbMAEbMARbETaELAMFGRYAEFaGRYAEFMARbETYLbdZMATZMAETdVSZAEMTcVSKZAVEMTQVRVQVQPXQRSEWAZbZbAbAZbcAWbcAWbYcEWbcEAWbcEAWbMXLSbAEMSbAEQMQFSbAQMEWcSEAMWbLQcSZFQAEFRAQETMVVFRGYVAQEVWbbTTVRSaWACEECCEACccCcAACcAACVEACACACdEAEACbEACWCWACWACWcEAEACWFACWZWZCWZBWZAACWZdBEWABEVWAWEACACACcEAEACEACVdVEAbBEWAZTMVEcACACACcACcACbEACBEWAaEcACWVEcACYCYACYACYBcYABcYAbBEYABEWYAaEBcYAWVEcAWYbBEMWAVaVEcACMYMYCMYBMYABMYABcMYAcBMYAbBEMYAEBMWYAaEcBMYAWbEBMWYAVaWaEACACACEACZbZZZZEACZcEZAEZACbaEACZVaMTWEACVWBEYAVWEBTYAVZTTMTXLbZMACACACTACEBEMAMACTaSACEVVVMTVVVVVSBEVAMTZMACTVaZbMAVTYbZMACECEACEACETBEMABEMQAMACETaSBEQVVAVVMTVVVVVSWACQVMTZMACETVaSbBEQAVaMTLSVZACMTSaBdEAZMTWSaACZMTQSaACEZMTQVWSbFACQCQBEQLQAEEACQEaFACQVVVEVVVVFBQVAEFACQEVaTMbFACEVabFACQEVabFBMQAEVabFACQEVaMTbSQFACEFACZEMTWWWWVaaWcSEZACACACZACZACTEBMVVYAMMMMEAbCMVEZACMTbSEACWZWWWWMTWWWWVSEACWZMTVSEZACMTWbcFQSZACMTSZACVMTLQSZWACQVMTQWbdQLQWSFbACRZRZCRZBRZAACRZLBZbAZBEbAZACRbEYFBMbRbRTAMMEMMMFbBMRTAEFZACRbEMTXcQSFZAEMTSFZACEMTSFBZQAEMTRVSbFACQEVaMTRSFZACRbEMTQVXObZMRAFWFWAWAFWXARWXARWTXAFRWXAFMRWXMARWTcaSRAMTSRAFMTVSRZAFMTWXZMATRWVaXZFbMVEbMAVbMALVEELTYTYTYELRWWLELWLaMAETYTYETYAETZAETZMAETMAEbTSAEMTZFKSaAZMTSaARZMTKSaAKRZMTSaAEZMTFKQcSFVZZAEVVVMTVVVVVSFZAVEMTbRVVSbFXAEVaMTKLSaAEZMTFKPXQPXSbAFMRWTEaERMWATYTYATATYWATcATWXSAMTWSALMTWSWAMTLFScRWMTScRAWMTSRWALMTFZbLXMAWFKLXMAEWFKTcERMALFWbTLSWAEXMTFKUZXaKSAFMTQESFAVEMTUZZQRWWQULSXbAEWMFKTQFSXbAMEKPRTVKbZMRAFWFWAWAFWXARWXARWTXAFRWXAFMRWXMARWTcaSRAMTSRAFMTVSRZAFMTWXZMATRWVaXZbMAVTYRWcLSZAVMTSZAQVMTFQbbLELWSLaACZFMTQVXbSXCAFAFAFCRAFWZWWcAFWRWRWCAFRWTMXCARWXCAFRWXCAFMRWXCAFRWMTcaSCRAMTSCRAFMTVSCRZAFMTWSXCAFRWMTVaXDZFbMVbMAVLTYTYLELSbBFLQAVaMTLRWWLELWKPSLZAbFMTSaCAFRFRAFRAFRCLAUZbZbUZFUZUZUZUZCAFRUZTCLMaAaAYFMMMMYCGLaYFAUaCAFRUZMTPLSaACUZMTSaDACUZMTFSCaAFRUZXAFPZRPPTMMPEPPPKVXVXcXKSaCAUMTQESDaFAUCMTKSaCAFUMTELbQERSaACUMTLQDFbPDLSaDACUZMTFKQVXURcEMAYACACYAAZAMYAAACYAMYAAACYAMYASEACWZbWZbZbCWZbZbWbWACZbbbBZbAACWZbZbWbWbWbWYEACbbbbbEACMbbbbbbYBEbAEBMbAEACWZbZbWbWbWbWbMWbWbSEACACACYEAEACBEAMSEACWZbZbWbWbWbWbMWbWbWbXLSbACECEACEACEYbACBbEAbACEMSbACMSbACEQEQCEQBEQAACEQYBbEAbBEMAbACEQMSbBEQAMLSBEZAMSBbEZAMWSBEZAMMYBEbAQWSFbACQCQACQACQEBbQAbBLQAbACQEYFbACEFbACMEFbACQEMFSQbACBbZAMWWWEWWWScEACACACEACWZbZbWbWbWbWbBEAWbYcEAWbcEACWbcBEAWbMcFMQYAYACQQLQMYBEQAQWbdQLQaTVFRcACMCMACMACMQBMYAdACMXBcMAQLdBMQAXdBEMQAXRBcMAQEFBMRYAEQXFRcACMOMOCMOBMOABMOAQBMOYAdBMOAXcBMOAQLdBMOQAXdBNEQMAXRcBMOAQEFRBdMOAQEVFRcAQEFRcACQEMOORWECAMOYOYMOYGOYABMOYACGOYAcBEMOAEBMOVAECGOYAVXLBbEMOVACWGEOAQVQFCGbOQVAEWWECGOYAVLQRWEBMOYAVLQZXFMACERWVFQdMACXRETXFBMOQAERWTVVFRMcAQEWFRMcACQEWTORcEBMOVAWbLQRWSEACOCOACOACOEYBMOOTAMMNACMOMTMTEACOMTcSEACMTSEACOMTSEACOMTVXLSBEOVAMTSAWCEQVMTQSFOBQVAEMTWSWEACOVMTLQWSbFBORAEELBOZATMMZdVcZRScEACACACEACWZbZbWbWbWbWbBEAWbYcEAWbcEACWbcBEAWbMXLSbACEMSbACEQMQFSbACQMEWcSBEAMWbLQRcYETOACMVVVBMVAAbCMVOTVNVOZOOTNVObOWWWOVNVOLNQVVOQQNVONVOWaFSCAKORORRORKROAKRKRAKRAKROARAKROAKRCYMOARAKROARTLATKNAKRPRKOMMLMOATYTTTOATYKMTMTKMTMTMTCOARAKROAKRKDKMTMTMTLSACOMTSOACMTKSCOARMTSCAEOOAEDMTMTDKDSCOAERMTSCOARAKROAKRKDKMTMTMTDKDEKKEUZLBEMMPCFKDCMAPRDKDDKFCKMARbMVARPQMAbKPKEDDKDKODDDZZZFCKSXAZRMSXAPZRMSQAZbKPMKEDDKDKOOOSFCOARAKROAKRKEDDKDKMTMTMTDKODZZPDUZVXQSFZACEMTSFCZAEMTSFBZOAEMTSFCZAOEMTQDKRSFCZAOQQZAOLDDMTMTDDRRPbQDQDcXESUACLOMTDFESUBLQAOMTDFXERSUACOMTLQDFbSFRCZcAZcAKQDLDDMTMTDPDUUERSacACUZMTLQDFaSFCOARAKROAKRKEDDKDKMTMTMTDKODZZPDUZDKDKRVQQVXQVXJWOaFTRYRRYLSTSETSRTEZELSTELSbTFSRTEZFSaRZMTZARbTYAEEASFGZRbRRbaRZaRZLaGZaGEZaGRZETMFaAREFXaAREFGaRYAEFaGRZEMTNFYRbSEFYAURbRRbaRUaRUSARUbaARUZaARUSLYaAUSYaAEUSYaARUSEaGFYREMFXYAREUZZMNFYGRbSEaFGSREUZMGaFTRYRRYLSTSETSRTEZELSTELSbTFSRTEZFSaRZTEZELbTYASFaCRZEMTZFBRSbSbRSbRSbLBSbBESbBRSbETaFBREFBRYEFBaRYEFBRSbETYTFBaRYASaCRMAEEASANBFSZRbTEZFMRbGETYASAFZCRUbUbRUbCRUVCRULaCUZaCEUZaCRUZEBaELUZaELGUZaELCUZBYGFaBRUEMBFaRTUEABFaGRTUEAaAELCBUZMTOXVFQSZTSZTEQQQFSZQTERVZFbQVETYRQAVXVXAXVQSFGZEMTSFGZEMTSFGZQEMTRVSbFGQEVaMTRNQXXVFQYASYAaSEQQQbFYAQaSEURVbFYAQSEVaRQMVXVXMUQXQXBXVFQSZTSZTEQQQFSZQTERVZFbQVETYRQVXQVXQVXcQSFVZZGEVVVMTVVVVZFMVGETYbQRZMEGTYLQbAQVXRVQNBQVXQVXXVQSAFZEBMTSAFZCEBMTbSAFZCQEBMTURVSaAFCQVEBUZMTRZOELSbAFGRSbAENFAaRSUENBELSbFMRbGEABNFGaRSUEANTBYYYYYYBCCGCRVQRVQRVQGPXQPXQPXQKPNGXYUbSRWXYUbBSRWGXaASFBUZRWMGXZbFVTYRWXZbBFVTYRWANBSVAXZFRBUWMTOBBZGXbFSRWXbFNSRWANYYGBGTXGbDFaARWMUNOGGBWaSDFRTUZVXXbYTDNSVaRWATXbCFBVaRWNSUABLNELDLLEGGGEGLLGLELELOXZbFVTYRWABXSbGDFVaMTRWNPVXYAFaSRPUWMBNPXSBZbDVZbDFVAGTTBBRWRWBNBPPVSAXCZFRBMTaPUCELELELEGLLGELNBWFYURbRRbSRUbaRUZaRUSLYUbSYaEUSYaRUSEXVFQSZSZEQQQbFSZQEURVbFYQSEVaRaFSREUZRVQWaFSREUZQVXRcUYESVWbLQXaFSGQVQVGQVGQVESGQVSRGVLSGQVEbZFGQEFGQSEUFYGQSEVFSGQVEUZWRYaEUSYaEGUSRVaFSGREUZQVbFYGQSEVaRWWaFGSRSCRAEEAAUZUZAAQVXRVQATBXbFQEVaRWXbFOQEVaRWAMMXbFQEVaRWXbFOQEVaRWAMMGSUSSUBXbFOQEVaRWWFGaORYERVQABSUSUWaAFSCRCRCRLSCSCESCREBFSREFSGREFSCREBZAFUCRSXCSREUUUBUUUUAELVCSUBAFSCREBUZXVAFQSZSZCEQQQBQQQbAFSZCQEBURVbAFYCQSEBVaRaAFSCREBUZQVXWaASELCMTFXCOREFUCRYOEMGOOMOUZZOMOMOQVXRVQQVXMONBWLEYUbSYaPUSKDFFYaFDPRUSDQVXVXXKDKKDKWFKDYaGRUSYaGPRUSYaXDGRUSEDDKRVDDQKKDKADKDKGODDDKODDDKLWaBESGSGPCDDUZUZDRVQDKDFFVARYCFcSQBaPUDDKMOMOMOUQdFMYACJCJCAJAAJCAJAAJDACCAJZJZAZAJZDAZCCYAJAJAJYAYAJDZACEMYACJCJACJACJDAZCYACJMYACMYACJLJLCJLACJLACJLAaCJZYACJLSAaCJZMSCAJZJZAZAJZYDACDAMCDAZCMYCAEJMJLMEEESSEcSFCAJAAJLACJDACEDACEYDFCEDFACEDFACEMDSFAMCEDSFAXAXAXYFAFAMFAXMECMYALSKAXJMCMYRACLSFAXMCEDSFAXMCEDSFAZAZAZYFAFAMaFZMECMYALMYAJLCSaACJZMSaFZMCEDSFbAAXXXMXXXCEXXXXRKWSCAFZbZbFZbaAFZaAFZYCAFbCcAFbCaAFZMSCAFMbSCAFPZbZbPZbaFPZaAFPZAaFPZYCAFPbCAFMPbCAaFPZMSCaAFPZMWSaACZMDESaACZMDESaACZMSJaACZMDEScCAFPFPAFPAFPCdWAFPaAFZVAFPWWbWbCAFPWbYcCAFWbcCAFMWbcCAFPWbMcSFCAPCPAEMMEEWbWbELDSbAMCWDSbAPZMCEKSCbAFPMEKWWDMYAbCXDMYAPbCEXKPDSXbAFPWMCEEScJACACACJWACZbbbaACZWbWbJACWbYcJAWbcJACWbcJACWbMDFcMYAWbcMYAKWbJcMYAFKWbCcSJACMWbDFJcSFACLDAXCLMMLWbbLKDDLDSdFAZAZAZcFAFAXaFZXYcFAbcFAMbdaFZXMECSXbALMSXbAJLMCSdaACJZXMSdaFZXMCEcDSFXAKPKAKPKKKPKMPPMKPEJCPKPWKPbbbDLSdAPZMFKCEKPVTaDQFXAMYMYAMAMYdAMXdAMXRScAMEcAMFLdFAMXKECRcAMLQRScAMLQJRScACMLQFLdAMQXFKCEKXCAFMOYOYMOYSFOMSAFOMASFOMdCSAFMCLAMOFCASFOMRLEJdSACMXdSACOMXdPACMJOXFJDdPAMOXCEFXCASFOMRDLESDLdAXFKCEDLdAOXFKCEYOaDLdAXFKCEDLdAOXFKCEMOODQdFAMOYOYMOYAMOYAMOYFXAMOYbAMOaXXFAMOYXRcAFMOYcAEMOYFLdFAMOYXKECRcAMOYLQRcPAMYJLQJRcAPCMYJLQFLdPAMYOXFKCEKdCMLAOYFLaAOFSSSXXSDLSSESSSWTPLDAMYCFKDLAMYFKCEJLDAMYCFKODLSaAMFKCEZPPLDAMYCFKJLDaAMYCFKJPSSPaXOQOTXXOTQXaJTFSACRMELADMOYCFODDOTDLSOAMTFKCEZPTXXOTQXDLSdZAOAOAOXZAOZAOQZAOXTMdAOQXdZAOYXdAMOQYXdZAOXMTRFSZcAMTSZcAKMTKSZcAFKMTQSdZAOXMTFKECRSZcAMTLQRSZcAJMTLQJRSZcACJMTLQFLSdZAOXMTFKCEKZdOCMAFRWWWWWWWCLMAWFWXPPWaPTTTPPWJQEEELWPWcDLSPAXAXAXYPAPAMPAXMRFMYAMYAKKSEAPFMQSPAXMFKEJRMYLQRMYALQJRSJACMLQFLSPAXMFKCEQdDSFAMCEDSFAZMCEWKPbbbDLMYAPbFKCEbDLSPAXMFKCEWbWDLYPbAMAMTbAMTTSOOTFKOTOTOTOTPCTTJCOTOTVPTXXOTQXKSXCZcAFORMTDLEOTQUDcYAFMMFBMNMGNGMBNGMBNGBFMMFGFBNSAFBFNFGNBGAFXBFNXFGNXBBGAFMMFGFBNBBGSSSdASFMMFYGNYFBSBBGASFZMMFYGNYFBNSBBGSAFXBFNXFGNXBMGGBGBGbbbECASXbLMSXbLNMMcYALbGNSAXbJLcKNXJbGMMGMcKYAJbGNCGGSCAXbJLcRJNLbcMRAJLGbGMGGBGBGcSAFXBFNXFGNXBMGGBGBGbbbBGBCEGGGCETVOMDdFAXCEDdFABXCEDMdFAYXdFABYXCEEBBBDdMFAOYFZABYBXXBCEEBBaOBDASFXMBCEBDASdFXMBCEOBBZNBDASdFOXMBCENBZDbFMXAOXABOBBBVaVaBCEEBNBSSDbAYFXMSBVaCEDcSAFXBFNXFGNXBMGGBGBGbbbBGCEGGEGBGBGPTOOTVOTVKWPSCaAFFNGUZUZGBGaEAGNDUZGMTTGBGBSCAaFRUZaFNRUZBGaEMARGDUZGMTTGBGBGBGPXPXPXSUCALPZbFLOZbNFABEMaPRZGDGOBBBGMTTGBGBGVXVXVXOBREEREENBEEBJLERVSCXAZFOOZFGRRGBGXOZADFGRGMTTGBGOBWWNBPPaPUBGBEGJJGEJDUcSAFXBFNXFGNXBMGGBGBGbbbBGZOBBTBBBGCEGGEGBGBGJRKJRKJRKERcYTBGPPPPMMPMGPPPMPUBGABVBABVAMGNBNMBAPMMBVVVAPMMGPPBPMBGPaBNMNSBPGNGGNPNVGPAPNBAPGMVAPGTVBZGGZZGUANBANPBAZBPAVZMNTUMGMTAPMMGPPBPMBUABVAMBVAPMBNUANPSSBSSSaTTSbMTAPWYPWYWPWYWWWZAAPZAPAPUAPWYWWWUWWWNGBPUYBPSAYPSBSGaBPUBTPNUNANPUZBTTAPWYWWWUWWWGNWWWaAMTNBWANSPMBUWWANSMBANSPMBUWWMTAPWYWYPWYPWYZAPWAPUWQAYPUSGBQUZPTBPWNUNAQNUZPBTTQAYPUGNMTAPWYWYaVVZVGNVVVVMTAPYYPYPYUAAYVAPYUSGVZPVZBPNAVZPBTUAYTVGNaSAPNWWBWWWMTWWWWbUWWTAPMWYBMUNWQXTAVMYaYaMaMYaGVYabBVabMVaBSUANbbBNNNZAbNBVMUAUbNVBMbAMBVaMUNMTbAVUGNZMVALLbAALALUGNUbBUbBLNUbBLNVALUGNTaALMVBALMVYBYNbALMBVaNSMVALUGNTYTbALMBVaMUNXMTbAaUGNWSaANPBUZMTVTAbLMaBMUNWTbALMPYBVaMUNMZVXALLAALbAXAXLdAXUaTdALXdALVXTdALTVXUVdAXUTYSGVdZBXUVdZBLXUNaAdLNXBUZTZVdAXUTYGNTbAdLMPWPPPBPPPcVVPMPUUNPPPMaVAcTTcTcTPATYcATWAcTPUZAPWcAWbTcAYWbTVAcTPUZaSGVcPVcBPNAVcPBTYGUUSGUZGNUcAYWbTVGNZVdALNMNBLLLXLAMLQNBLPWUUUWLLQLQTYTYTYLQQFSbAXNUNUNUBXNUXGNUXNUBacANBANVBUAdNXBUAXNUBVaTMbAXVabAXVaMUbAXMBVaNUaAdNXBUZMTTbAXMBVaMUNMZVXADDAADbAXAXDdAXUaTdADXdADVXTdADTVXUVdAXUTYSGVdZBXUVdZBDXUNaAdDNXBUZTZVdAXUTYGNTbAXDMBVaMUNKWDSPaANBUZaANRBUZMPTTPPSPaAFNBUZaAFNRBUZMPTTPPDPXPXDSaANPRBUZMTTAaFSPRMBMUNDVXVXPFPRVMXZADFDFDFATDFYaYYbDFaTYTYADFTYdZADTYZADFTYZADFTYRSGXZBDFRXZBDFNRNAXZDFNRBTZXADFRTYGNWUAMPXYDRXYDFRNPPPBPPPaAMYXDFPRNBTcPPTAaDSFPRMBMUNXMZXADFRTYGNPUWVMZXADFRTYGNPUWFTbAXMBVaMUNMZVdAXUTYGNKDPRPRVMZXAFDRTYGNPUWVZAdLNQNMNXMLNMLQNMLNXGRcNLQRTcNLQMdLXNBYTRAcBLQRAcMBLQRANcMBLQMRAcLQGNTYXbPAMYNBMTALUGNUTSAPBMMUNaWPRUURSaALNPBUZMTQPUMRZAcTYLQGNPUWQTbALXMXDMBDDDDVaVaDDMUNMUNDKDPRPRVMZRAcDLTYGNPUWDVRZMEcACHJCJHJCHJHJCHJBACJHJCHJJCBACJHJCHJJCBJCDBFccFHcAHcAKFFKAcHBcACAcFHBcFACAHcFcFKHAKcFHBcFCCBJccCHJcAJcAHJJCDCFHJHJFBJCGNKcBDEBcDCEBcDFEBccJKDDCEBcJDFNCHDAcFKCECHDAEcOFCEEBNccJNcJJDFKCCJHCJDcAEBNOFCEEBJccCHJcAJcAHJJCDFHHKHCBJCBGJNNJCGNGNTYBDGcFEGcFJDAEcMFHCHEGEcJFAHJCEBGJccOJJGcJOHACJDUcAOCJCDFHHKHCBJCNCCHHCYYHYYEACHJcMYcMOYcPMYJcHPMYJBJJCDHCDFHHKHCBJCBJNNCNNEMBJccCHJcAJcAHJJCNCGGGCHBJCDFHHKHCBJCBJTYTYCTYTYLXMBDTYaJZEOTYDHZAOTYCHEZGEJOATYJCNCGGGCHBJCBJCTADMHQYaPYaOHCJHNZEQYHMENKYaJHMHCBJJCDHCNCSSHSSCHBJCBJCKCHQBJCCHJCHQZMdBDEOJDAOHCHEPAEJOJCCHJXXXXBJCNCGGGCHBJCNCYYTHYYBJCBJCBFJJCFFZEMBJccCHJcAJcAHJJCNCGGGCHBJCDFHHKHCBJCBJTYTYCTYTYBJCBJLQLQCLQLQTPbEACLMYLGYHGCDFFCCCCEXACLMHLMGCCRWRWCDFFCCaaWLBDGYJGEOYACJJJJKFFJJQJBJCJBLEGJaYaOYJJJKFFJACJJJJJOCQXQXXEACbLMabHLMaGCDFFCCRWRWCGWLBDaYJaEOYJJKFFJJOQXQXJHAJJJOJUNPSWWSWWSSPSWWSPWWPWaNPPZNPWQMEBcYLbCHcKYAJbcGYJLAbCDCCCHGCNNNCCHLPCCKCCCHOCHKBMXZbDFYRWGNACDLEPCWWJWWCJBJCBMZLdEJOJJXXJKFFJJTYTYJNGGJZKMHCRcADFXDAFORGNNCCHDLEEJLCCTYTYCJCBJPUWPUWCPUWPUW'),
+  };
+  root.SnowBook = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+<script id="worker-src" type="text/plain">
+// Runs inside a Blob worker, after solver.js and book.js.
+// Refines the quick recommendation in small slices so a newer card can interrupt it.
+const books = {};
+let current = 0;
+
+function bookFor(goal) {
+  if (!books[goal]) books[goal] = SnowSolver.decodeBook(SnowBook[goal]());
+  return books[goal];
 }
 
-function closePanelWithoutSaving() {
-  panel.classList.add('hidden');
-  currentEdit = null;
-}
+self.onmessage = (event) => {
+  const { id, cells, goal, spent, redItems } = event.data;
+  current = id;
+  const position = SnowSolver.analyze(cells, redItems);
+  if (position.status !== 'open') return;
+  const search = SnowSolver.startSearch(position, goal, spent, bookFor(goal));
+  const tick = () => {
+    if (current !== id) return;
+    const until = performance.now() + 25;
+    while (!search.done && performance.now() < until) search.step();
+    self.postMessage({ id, best: search.best, done: search.done, tried: search.tried });
+    if (!search.done) setTimeout(tick, 0);
+  };
+  tick();
+};
+</script>
+<script>
+// Screenshot import: placeholder until the recogniser lands.
+</script>
+<script>
+// Page logic. The solver lives in solver.js and knows nothing about the page.
+(function () {
+  'use strict';
 
-const Category = { SPECIAL: 'gold', COMMON: 'common' };
+  const S = window.SnowSolver;
+  const $ = (id) => document.getElementById(id);
 
-class Tile {
-  constructor(row, col) {
-    this.row = row;
-    this.col = col;
-    this.opened = false;
-    this.category = Category.COMMON;
-    this.neighborHint = "Common";
-  }
-}
+  const STORE = 'snowman-solver.v2';
+  const UNDO_LIMIT = 200;
+  // The quick answer may still be replaced by a better one this long after it appears,
+  // and only while the player has not touched anything.
+  const SETTLE_MS = 350;
+  const FLAKES_PER_EMBER = 10;
+  const MODES = {
+    normal: { cost: 1 },
+    turbo: { cost: 10 },
+  };
 
-class Grid {
-  constructor(rows, cols, golds) {
-    this.rows = rows;
-    this.cols = cols;
-    this.golds = golds;
-    this.tiles = [];
-    this.tilesList = [];
-    this.goldsFound = 0;
-  }
-  
-  initFromTileData(tileData) {
-    for (let r = 0; r < this.rows; r++) {
-      for (let c = 0; c < this.cols; c++) {
-        let t = new Tile(r, c);
-        const d = tileData[r][c];
-        t.opened = d.opened;
-        if (d.value === 'gold') {
-          t.category = Category.SPECIAL;
-          if (t.opened) this.goldsFound++;
-        } else {
-          t.category = Category.COMMON;
-        }
-        t.neighborHint = (d.hint === 'gold') ? "Gold" : "Common";
-        this.tiles.push(t);
-        this.tilesList.push(t);
-      }
-    }
-  }
-  
-  getNeighbors(tile) {
-    let neighbors = [];
-    let {row, col} = tile;
-    if (row > 0) neighbors.push(this.getTile(row-1, col));
-    if (row < this.rows - 1) neighbors.push(this.getTile(row+1, col));
-    if (col > 0) neighbors.push(this.getTile(row, col-1));
-    if (col < this.cols - 1) neighbors.push(this.getTile(row, col+1));
-    return neighbors;
-  }
-  
-  getTile(r, c) {
-    return this.tiles[r * this.cols + c];
-  }
+  // Outcome pad: rows are items, columns are borders, keys 1-9 in reading order.
+  const ROWS = [
+    { item: S.ITEM_COMMON, css: 'common', name: 'обычный', cellName: 'обычный предмет' },
+    { item: S.ITEM_RED, css: 'red', name: 'красный', cellName: 'красный предмет' },
+    { item: S.ITEM_CASE, css: 'case', name: 'кейс', cellName: 'кейс' },
+  ];
+  const COLUMNS = [
+    { border: S.BORDER_OF_NONE, css: 'gray', name: 'серая', cellName: 'серая граница' },
+    { border: S.BORDER_OF_RED, css: 'red', name: 'красная', cellName: 'красная граница' },
+    { border: S.BORDER_OF_CASE, css: 'orange', name: 'оранжевая', cellName: 'оранжевая граница' },
+  ];
+  const ITEM_CSS = [];
+  const ITEM_CELL_NAME = [];
+  for (const row of ROWS) { ITEM_CSS[row.item] = row.css; ITEM_CELL_NAME[row.item] = row.cellName; }
+  const BORDER_CSS = [];
+  const BORDER_CELL_NAME = [];
+  for (const col of COLUMNS) { BORDER_CSS[col.border] = col.css; BORDER_CELL_NAME[col.border] = col.cellName; }
 
-  openTile(tile) {
-    tile.opened = true;
-    if (tile.category === Category.SPECIAL) this.goldsFound++;
-  }
-}
+  const CRATE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5 12 4l9 4.5v8L12 21l-9-4.5z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 8.5 12 13l9-4.5M12 13v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m7.5 6.2 9 4.5v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  const FRAME = '<svg class="frame" viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="9"/></svg>';
+  const FRAME_INSET = '<svg class="frame" viewBox="0 0 100 100" aria-hidden="true"><rect x="13" y="13" width="74" height="74" rx="5"/></svg>';
 
-class BruteforceProbabilitySolver {
-  constructor(grid) {
-    this.grid = grid;
+  const glyph = (item) =>
+    item === S.ITEM_CASE ? `<span class="glyph">${CRATE}</span>` : `<span class="glyph-${ITEM_CSS[item]}"></span>`;
 
-    const numTiles = grid.tilesList.length;
-    this.possibleConfigurations = this.getPossibleConfigurations(4, numTiles);
-    this.possibleConfigurationsRemaining = this.possibleConfigurations.length;
-    this.configurationsPerGoldTile = new Array(numTiles).fill(0);
-    this.configurationsPerGoldHintTile = new Array(numTiles).fill(0);
+  const place = (cell) => `(${Math.floor(cell / S.COLS) + 1},${(cell % S.COLS) + 1})`;
+  const number = (x, digits) => x.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const percent = (p) => (p > 0 && p < 0.01 ? 'меньше 1%' : `${Math.round(p * 100)}%`);
 
-    this.neighborsIndex = new Array(numTiles);
-    for (let i = 0; i < numTiles; i++) {
-      let tile = grid.tilesList[i];
-      this.neighborsIndex[i] = grid.getNeighbors(tile).map(nt => this.getTileIndex(nt));
-    }
-
-    this.remainingConfigurationsAfterOpenEstimate = new Array(numTiles).fill(0);
+  /** Russian plural: plural(5, 'карта', 'карты', 'карт'). */
+  function plural(n, one, few, many) {
+    const d = Math.abs(n) % 100;
+    if (d > 10 && d < 20) return many;
+    if (d % 10 === 1) return one;
+    if (d % 10 >= 2 && d % 10 <= 4) return few;
+    return many;
   }
 
-  getTileIndex(tile) {
-    return tile.col + tile.row * this.grid.cols;
+  // --- State -------------------------------------------------------------------
+
+  const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function newCard(mode) {
+    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null };
   }
 
-  getPossibleConfigurations(golds, numTiles) {
-    let combos = [];
-    for (let p1 = 0; p1 < numTiles; p1++) {
-      for (let p2 = p1+1; p2 < numTiles; p2++) {
-        for (let p3 = p2+1; p3 < numTiles; p3++) {
-          for (let p4 = p3+1; p4 < numTiles; p4++) {
-            let configuration = (p1) | (p2 << 8) | (p3 << 16) | (p4 << 24);
-            combos.push(configuration);
-          }
-        }
-      }
-    }
-    return combos;
-  }
-
-  isGoldTileInConfiguration(configuration, tileIndex) {
-    return ((configuration & 0xFF) === tileIndex
-      || ((configuration >> 8) & 0xFF) === tileIndex
-      || ((configuration >> 16) & 0xFF) === tileIndex
-      || ((configuration >> 24) & 0xFF) === tileIndex);
-  }
-
-  removePossibleConfiguration(i) {
-    this.possibleConfigurations[i] = this.possibleConfigurations[--this.possibleConfigurationsRemaining];
-  }
-
-  updatePossibleConfigurations() {
-    this.possibleConfigurations = this.getPossibleConfigurations(4, this.grid.tilesList.length);
-    this.possibleConfigurationsRemaining = this.possibleConfigurations.length;
-
-    for (let tile of this.grid.tilesList) {
-      if (tile.opened) {
-        this.narrowDownPossibleConfigurations(tile);
-      }
+  function load() {
+    const clean = { card: newCard('normal'), undo: [], history: [], settings: { goal: 'mean', theme: 'auto', redItems: null } };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE));
+      if (!saved || !validCells(saved.card && saved.card.cells)) return clean;
+      return {
+        card: { ...clean.card, ...saved.card },
+        undo: Array.isArray(saved.undo) ? saved.undo.filter((c) => validCells(c.cells)) : [],
+        history: Array.isArray(saved.history) ? saved.history.filter(validEntry) : [],
+        settings: { ...clean.settings, ...saved.settings },
+      };
+    } catch {
+      return clean;
     }
   }
 
-  narrowDownPossibleConfigurations(openTile) {
-    let isGold = (openTile.category === Category.SPECIAL);
-    let isGoldHint = (openTile.neighborHint === "Gold");
-    let tileIndex = this.getTileIndex(openTile);
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(state));
+    } catch {
+      // Private mode or a full store: the page still works, it just forgets on reload.
+    }
+  }
 
-    let i = 0;
-    while (i < this.possibleConfigurationsRemaining) {
-      let configuration = this.possibleConfigurations[i];
-      if (isGold !== this.isGoldTileInConfiguration(configuration, tileIndex)) {
-        this.removePossibleConfiguration(i);
-        continue;
-      }
+  const validCells = (cells) =>
+    Array.isArray(cells) && cells.length === S.CELLS && cells.every((c) => Number.isInteger(c) && c >= 0 && c <= S.CODES);
+  const validList = (list) => Array.isArray(list) && list.every((c) => Number.isInteger(c) && c >= 0 && c < S.CELLS);
+  const validEntry = (e) =>
+    e && typeof e.id === 'string' && MODES[e.mode] && Number.isInteger(e.openings) && e.openings >= S.CASES && e.openings <= S.CELLS && validList(e.cases) && validList(e.reds);
 
-      if (isGoldHint) {
-        if (!this.hasGoldNeighbors(tileIndex, configuration)) {
-          this.removePossibleConfiguration(i);
-          continue;
-        }
+  const state = load();
+  const books = {};
+  const bookFor = (goal) => (books[goal] = books[goal] || S.decodeBook(window.SnowBook[goal]()));
+
+  // What the current card looks like to the solver. Rebuilt by think().
+  let position = null;
+  let best = null; // numbers for the recommended cell
+  let better = null; // found after the highlight settled
+  let recommended = -1;
+  let selected = -1;
+  let touched = false;
+  let shownAt = 0;
+  let suspects = [];
+  let request = 0;
+
+  // --- Background search -------------------------------------------------------
+
+  let worker = null;
+  try {
+    const source = ['solver-src', 'book-src', 'worker-src'].map((id) => $(id).textContent).join('\n;\n');
+    worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+    worker.onmessage = (event) => {
+      const { id, best: found } = event.data;
+      if (id !== request) return;
+      if (found.cell === recommended) {
+        best = found;
+        better = null;
+      } else if (!touched && performance.now() - shownAt < SETTLE_MS) {
+        if (selected === recommended) selected = found.cell;
+        recommended = found.cell;
+        best = found;
       } else {
-        let remove = false;
-        for (let neighborTileIndex of this.neighborsIndex[tileIndex]) {
-          if (this.isGoldTileInConfiguration(configuration, neighborTileIndex)) {
-            remove = true; break;
-          }
-        }
-        if (remove) {
-          this.removePossibleConfiguration(i);
-          continue;
-        }
+        better = found;
       }
-      i++;
-    }
+      render();
+    };
+    worker.onerror = () => { worker = null; };
+  } catch {
+    worker = null; // The quick answer is still good: about 0.06 embers worse on average.
   }
 
-  hasGoldNeighbors(tileIndex, configuration) {
-    for (let neighborTileIndex of this.neighborsIndex[tileIndex]) {
-      if (this.isGoldTileInConfiguration(configuration, neighborTileIndex)) {
-        return true;
+  // --- Thinking ----------------------------------------------------------------
+
+  /** Rebuild everything that depends on the cells. Call after every change of the card. */
+  function think() {
+    const { card, settings } = state;
+    request++;
+    better = null;
+    suspects = [];
+    position = S.analyze(card.cells, settings.redItems);
+    const openings = S.popcount(position.info.opened);
+
+    if (position.status === 'open') {
+      const search = S.startSearch(position, settings.goal, openings, bookFor(settings.goal));
+      best = search.best;
+      recommended = best.cell;
+      selected = recommended;
+      touched = false;
+      shownAt = performance.now();
+      if (openings === 0) card.expected = best.mean;
+      if (!search.done) {
+        if (worker) worker.postMessage({ id: request, cells: card.cells, goal: settings.goal, spent: openings, redItems: settings.redItems });
+        else while (search.step() && performance.now() - shownAt < 60) best = search.best;
+        recommended = best.cell;
+        selected = recommended;
       }
-    }
-    return false;
-  }
-
-  updateProbabilities() {
-    this.configurationsPerGoldTile.fill(0);
-    this.configurationsPerGoldHintTile.fill(0);
-
-    for (let i = 0; i < this.possibleConfigurationsRemaining; i++) {
-      let configuration = this.possibleConfigurations[i];
-      let goldIndices = [
-        (configuration & 0xFF),
-        ((configuration >> 8) & 0xFF),
-        ((configuration >> 16) & 0xFF),
-        ((configuration >> 24) & 0xFF)
-      ];
-
-      let goldHintBits = 0n;
-      for (let gi of goldIndices) {
-        this.configurationsPerGoldTile[gi]++;
-        for (let neighborTileIndex of this.neighborsIndex[gi]) {
-          goldHintBits |= (1n << BigInt(neighborTileIndex));
-        }
-      }
-
-      for (let neighborTileIndex = 0; neighborTileIndex < this.grid.tilesList.length; neighborTileIndex++) {
-        if ((goldHintBits & (1n << BigInt(neighborTileIndex))) !== 0n) {
-          this.configurationsPerGoldHintTile[neighborTileIndex]++;
-        }
-      }
-    }
-  }
-
-  updateRemainingConfigurationsAfterOpenEstimate() {
-    for (let tile of this.grid.tilesList) {
-      let tileIndex = this.getTileIndex(tile);
-      this.remainingConfigurationsAfterOpenEstimate[tileIndex] = this.calcRemainingConfigurationsAfterOpenEstimate(tile);
-    }
-  }
-
-  calcRemainingConfigurationsAfterOpenEstimate(openTile) {
-    let tileIndex = this.getTileIndex(openTile);
-    let goldProbability = this.configurationsPerGoldTile[tileIndex] / this.possibleConfigurationsRemaining;
-    let goldHintProbability = this.configurationsPerGoldHintTile[tileIndex] / this.possibleConfigurationsRemaining;
-
-    let weightedAverage = 0.0;
-    weightedAverage += this.getPossibleConfigurationsAfterOpen(openTile, false, false) * (1.0 - goldProbability) * (1.0 - goldHintProbability);
-    weightedAverage += this.getPossibleConfigurationsAfterOpen(openTile, false, true) * (1.0 - goldProbability) * (goldHintProbability);
-    weightedAverage += this.getPossibleConfigurationsAfterOpen(openTile, true, false) * (goldProbability) * (1.0 - goldHintProbability);
-    weightedAverage += this.getPossibleConfigurationsAfterOpen(openTile, true, true) * (goldProbability) * (goldHintProbability);
-    return weightedAverage;
-  }
-
-  getPossibleConfigurationsAfterOpen(openTile, isGold, isGoldHint) {
-    let tileIndex = this.getTileIndex(openTile);
-    let remainingConfigurations = 0;
-    for (let i = 0; i < this.possibleConfigurationsRemaining; i++) {
-      let configuration = this.possibleConfigurations[i];
-      if (isGold !== this.isGoldTileInConfiguration(configuration, tileIndex)) continue;
-      if (isGoldHint) {
-        if (!this.hasGoldNeighbors(tileIndex, configuration)) continue;
-      } else {
-        let skip = false;
-        for (let neighborTileIndex of this.neighborsIndex[tileIndex]) {
-          if (this.isGoldTileInConfiguration(configuration, neighborTileIndex)) {
-            skip = true; break;
-          }
-        }
-        if (skip) continue;
-      }
-      remainingConfigurations++;
-    }
-    return remainingConfigurations;
-  }
-
-  getTilePriority(tile) {
-    let tileIndex = this.getTileIndex(tile);
-    let goldProbability = this.configurationsPerGoldTile[tileIndex] / this.possibleConfigurationsRemaining;
-    let excludedConfigurationsShare = 1.0 - this.remainingConfigurationsAfterOpenEstimate[tileIndex] / this.possibleConfigurationsRemaining;
-    return 1.0 - Math.pow(1.0 - goldProbability, 1.0) * Math.pow(1.0 - excludedConfigurationsShare, 2.0);
-  }
-
-  getNextTileToOpen() {
-    let unopenedTiles = this.grid.tilesList.filter(t => !t.opened);
-    if (unopenedTiles.length === 0) return null;
-    unopenedTiles.sort((a,b) => this.getTilePriority(b) - this.getTilePriority(a));
-    return unopenedTiles[0];
-  }
-}
-
-function openPanel(r, c) {
-  currentEdit = {r, c};
-  panel.classList.remove('hidden');
-  panelTile.textContent = `Строка: ${r+1}, Колонка: ${c+1}`;
-
-  const valGold = panel.querySelector('input[name="value"][value="gold"]');
-  const valCommon = panel.querySelector('input[name="value"][value="common"]');
-  const hintGold = panel.querySelector('input[name="hint"][value="gold"]');
-  const hintCommon = panel.querySelector('input[name="hint"][value="common"]');
-
-  const d = tileData[r][c];
-  if (d.value === 'gold') {
-    valGold.checked = true;
-  } else {
-    valCommon.checked = true;
-  }
-
-  if (d.hint === 'gold') {
-    hintGold.checked = true;
-  } else {
-    hintCommon.checked = true;
-  }
-}
-
-function saveTileInfo() {
-  if (!currentEdit) return;
-  const r = currentEdit.r;
-  const c = currentEdit.c;
-  const val = panel.querySelector('input[name="value"]:checked').value;
-  const hint = panel.querySelector('input[name="hint"]:checked').value;
-
-  tileData[r][c].opened = true;
-  tileData[r][c].value = val;
-  tileData[r][c].hint = hint;
-
-  updateTileUI(r, c);
-  panel.classList.add('hidden');
-  currentEdit = null;
-  runSolverAndSuggest();
-}
-
-function updateTileUI(r,c) {
-  const idx = r * cols + c;
-  const tileEl = boardEl.children[idx];
-  
-  tileEl.classList.remove('opened', 'gold-tile', 'suggested');
-  tileEl.textContent = '?';
-  
-  const oldIcon = tileEl.querySelector('.hint-icon');
-  if (oldIcon) oldIcon.remove();
-
-  if (tileData[r][c].opened) {
-    tileEl.classList.add('opened');
-    if (tileData[r][c].value === 'gold') {
-      tileEl.textContent = '🥇';
-      tileEl.classList.add('gold-tile');
     } else {
-      tileEl.textContent = '🟫';
+      best = null;
+      recommended = -1;
+      if (position.status === 'conflict') {
+        suspects = S.findSuspects(card.cells, settings.redItems).filter((s) => s.share >= 0.5).slice(0, 4);
+        if (suspects.length && !suspects.some((s) => s.cell === selected)) selected = suspects[0].cell;
+      }
+    }
+    remember(openings);
+    save();
+    render();
+  }
+
+  /** Keep the history entry of this card in step with its cells. */
+  function remember(openings) {
+    const { card, history } = state;
+    const at = history.findIndex((e) => e.id === card.id);
+    if (position.status !== 'done') {
+      card.closedAt = null;
+      if (at >= 0) history.splice(at, 1);
+      return;
+    }
+    // Cells added after the 4th case are records for the history, not embers.
+    if (card.closedAt === null) card.closedAt = openings;
+    const entry = {
+      id: card.id,
+      mode: card.mode,
+      date: card.started,
+      openings: card.closedAt,
+      expected: card.expected,
+      cases: cellsWith(S.ITEM_CASE),
+      reds: cellsWith(S.ITEM_RED),
+    };
+    if (at >= 0) history[at] = entry;
+    else history.push(entry);
+  }
+
+  function cellsWith(item) {
+    const list = [];
+    state.card.cells.forEach((code, i) => { if (code && S.itemOf(code) === item) list.push(i); });
+    return list;
+  }
+
+  // --- Actions -----------------------------------------------------------------
+
+  function pushUndo() {
+    state.undo.push(JSON.parse(JSON.stringify(state.card)));
+    if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+  }
+
+  function report(code) {
+    if (selected < 0 || state.card.cells[selected] === code) return;
+    pushUndo();
+    state.card.cells[selected] = code;
+    think();
+  }
+
+  function clearCell() {
+    if (selected < 0 || !state.card.cells[selected]) return;
+    const cell = selected;
+    pushUndo();
+    state.card.cells[cell] = 0;
+    think();
+    select(cell);
+  }
+
+  function undo() {
+    if (!state.undo.length) return;
+    state.card = state.undo.pop();
+    hideToast();
+    think();
+  }
+
+  function freshCard(cells) {
+    const started = state.card.cells.some(Boolean);
+    const unfinished = started && position.status !== 'done';
+    if (started) pushUndo();
+    state.card = newCard(state.card.mode);
+    if (cells) state.card.cells = cells;
+    think();
+    if (unfinished) toast('Прежняя карта не закрыта и не попала в историю.', 'Вернуть её', undo);
+  }
+
+  function select(cell) {
+    selected = cell;
+    touched = true;
+    render();
+  }
+
+  function moveSelection(dRow, dCol) {
+    const from = selected < 0 ? 0 : selected;
+    const row = (Math.floor(from / S.COLS) + dRow + S.ROWS) % S.ROWS;
+    const col = ((from % S.COLS) + dCol + S.COLS) % S.COLS;
+    select(row * S.COLS + col);
+    board.children[selected].focus({ preventScroll: true });
+  }
+
+  // --- Rendering ---------------------------------------------------------------
+
+  const board = $('board');
+  for (let i = 0; i < S.CELLS; i++) {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.setAttribute('role', 'gridcell');
+    cell.addEventListener('click', () => select(i));
+    board.append(cell);
+  }
+
+  const pad = $('outcomes');
+  const caption = (className, text) => {
+    const node = document.createElement('span');
+    node.className = className;
+    node.textContent = text;
+    node.setAttribute('aria-hidden', 'true'); // the buttons carry full names
+    pad.append(node);
+  };
+  caption('pad-col', 'граница:');
+  for (const col of COLUMNS) caption('pad-col', col.name);
+  ROWS.forEach((row, r) => {
+    caption('pad-row', row.name);
+    COLUMNS.forEach((col, c) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'outcome';
+      button.dataset.code = S.codeOf(row.item, col.border);
+      button.setAttribute('aria-label', `${row.cellName}, ${col.cellName}`);
+      button.innerHTML = `<span class="mini i-${row.css} b-${col.css}">${FRAME}${glyph(row.item)}</span><span class="key" aria-hidden="true">${r * COLUMNS.length + c + 1}</span>`;
+      button.addEventListener('click', () => report(Number(button.dataset.code)));
+      pad.append(button);
+    });
+  });
+  const outcomeButtons = [...pad.querySelectorAll('.outcome')];
+
+  function renderCell(i) {
+    const node = board.children[i];
+    const code = state.card.cells[i];
+    const chance = position.caseChance[i];
+    const open = position.status === 'open';
+    const classes = ['cell'];
+    let html;
+    let label = `Строка ${Math.floor(i / S.COLS) + 1}, столбец ${(i % S.COLS) + 1}: `;
+    if (code) {
+      const item = S.itemOf(code);
+      const border = S.borderOf(code);
+      classes.push('open', `i-${ITEM_CSS[item]}`, `b-${BORDER_CSS[border]}`);
+      html = FRAME + glyph(item);
+      label += `${ITEM_CELL_NAME[item]}, ${BORDER_CELL_NAME[border]}`;
+    } else {
+      classes.push('closed');
+      if (!open) {
+        html = FRAME_INSET;
+        label += 'закрыта';
+      } else if (chance === 1) {
+        classes.push('certain');
+        html = `${FRAME_INSET}<span class="pct">кейс</span>`;
+        label += 'закрыта, здесь точно кейс';
+      } else if (chance === 0) {
+        classes.push('impossible');
+        html = `${FRAME_INSET}<span class="pct">0</span>`;
+        label += 'закрыта, кейса нет';
+      } else {
+        const shown = chance < 0.01 ? '&lt;1' : Math.round(chance * 100);
+        html = `${FRAME_INSET}<span class="pct">${shown}<small>%</small></span><span class="meter"><i></i></span>`;
+        label += `закрыта, шанс кейса ${percent(chance)}`;
+      }
+      if (i === recommended) {
+        classes.push('rec');
+        label += ', рекомендуется открыть';
+      }
+    }
+    if (i === selected) classes.push('sel');
+    const suspect = suspects.some((s) => s.cell === i);
+    if (suspect) {
+      classes.push('suspect');
+      label += ', возможно введено неверно';
+    }
+    const wasRec = node.classList.contains('rec');
+    const className = classes.join(' ');
+    if (node.dataset.html !== html) {
+      node.innerHTML = html;
+      node.dataset.html = html;
+    }
+    if (node.dataset.base !== className) {
+      node.className = className;
+      node.dataset.base = className;
+      if (!wasRec && i === recommended) node.classList.add('ignite');
+    }
+    node.style.setProperty('--p', chance);
+    node.setAttribute('aria-label', label);
+    node.setAttribute('aria-selected', String(i === selected));
+    node.tabIndex = i === selected || (selected < 0 && i === 0) ? 0 : -1;
+  }
+
+  /** Which outcomes of the selected cell fit the rest of the card. */
+  function possibleOutcomes() {
+    if (selected < 0) return () => true;
+    const cells = state.card.cells.slice();
+    cells[selected] = 0;
+    const view = S.matching(S.readCells(cells));
+    if (view.n === 0) return () => true;
+    const { count, cCase, cGlow, cBoth } = S.internals;
+    count(view.masks, view.glows, 0, view.n, 1 << selected);
+    const both = cBoth[selected];
+    const seen = [view.n - cCase[selected] - cGlow[selected] + both, cGlow[selected] - both, cCase[selected] - both, both];
+    return (code) => seen[(S.itemOf(code) === S.ITEM_CASE ? 2 : 0) + (S.borderOf(code) === S.BORDER_OF_CASE ? 1 : 0)] > 0;
+  }
+
+  function hintText() {
+    const { cells, mode } = state.card;
+    const cost = MODES[mode].cost;
+    if (position.status === 'done') {
+      const n = state.card.closedAt;
+      const extra = n < S.CELLS ? ' Можно отметить и остальные клетки, они пойдут только в историю.' : '';
+      return ['done', `<span>Карта закрыта: <b>${n} ${plural(n, 'открытие', 'открытия', 'открытий')}</b>, ${n * cost} ${plural(n * cost, 'уголёк', 'уголька', 'угольков')}.${extra}</span>`];
+    }
+    if (position.status === 'conflict') {
+      const list = suspects.map((s) => place(s.cell)).join(', ');
+      return ['warn', `<span>Такой карты не бывает. ${list ? `Проверьте ${suspects.length > 1 ? 'клетки' : 'клетку'} <b>${list}</b>` : 'Проверьте открытые клетки'} или отмените последний ввод.</span>`];
+    }
+    if (selected !== recommended && selected >= 0) {
+      const back = `Совет: ${place(recommended)}.`;
+      if (cells[selected]) return ['plain', `<span>Выбрана открытая клетка ${place(selected)}: нажмите, что в ней на самом деле. ${back}</span>`];
+      const chance = position.caseChance[selected];
+      const cut = S.cutShare(position, selected);
+      const what = chance === 0 && cut === 0 ? 'кейса нет, и она ничего не подскажет' : `шанс кейса ${percent(chance)}, отсекает ${percent(cut)} вариантов`;
+      return ['plain', `<span>Выбрана ${place(selected)}: ${what}. ${back}</span>`];
+    }
+    if (position.caseChance[recommended] === 1) {
+      return ['rec', `<span>Откройте <span class="warm">${place(recommended)}</span>: там точно кейс.</span>`];
+    }
+    const chance = percent(position.caseChance[recommended]);
+    const cut = percent(S.cutShare(position, recommended));
+    const more = better ? ` <button type="button" class="better" data-cell="${better.cell}">Чуть лучше ${place(better.cell)}</button>` : '';
+    return ['rec', `<span>Откройте <span class="warm">${place(recommended)}</span>: шанс кейса ${chance}, отсекает ${cut} вариантов.${more}</span>`];
+  }
+
+  function render() {
+    for (let i = 0; i < S.CELLS; i++) renderCell(i);
+
+    const possible = possibleOutcomes();
+    for (const button of outcomeButtons) {
+      const code = Number(button.dataset.code);
+      button.classList.toggle('unlikely', !possible(code));
+      button.disabled = selected < 0;
     }
 
-    if (tileData[r][c].hint === 'gold') {
-      const icon = document.createElement('span');
-      icon.className = 'hint-icon';
-      icon.textContent = '⭐';
-      tileEl.appendChild(icon);
+    const [tone, html] = hintText();
+    const hint = $('hint');
+    if (hint.innerHTML !== html) hint.innerHTML = html;
+    hint.dataset.tone = tone;
+
+    const { card } = state;
+    const cost = MODES[card.mode].cost;
+    const openings = card.closedAt !== null ? card.closedAt : S.popcount(position.info.opened);
+    $('s-found').textContent = `${position.found} из ${S.CASES}`;
+    $('s-found').classList.toggle('warm', position.found > 0);
+    $('s-cost').textContent = number(openings * cost, 0);
+    $('s-left').textContent = best ? `≈ ${number(best.mean * cost, cost > 1 ? 0 : 1)}` : position.status === 'done' ? '0' : '?';
+    $('s-flakes').textContent = number(openings * cost * FLAKES_PER_EMBER, 0);
+
+    $('undo').disabled = state.undo.length === 0;
+    $('clear').disabled = selected < 0 || !card.cells[selected];
+    for (const button of $('modes').children) button.setAttribute('aria-checked', String(button.dataset.mode === card.mode));
+    renderHistory();
+  }
+
+  let historyDrawn = '';
+  function renderHistory() {
+    const { history } = state;
+    const what = $('h-what').value;
+    const key = JSON.stringify([history, what]);
+    if (key === historyDrawn) return;
+    historyDrawn = key;
+
+    const summary = $('h-summary');
+    if (!history.length) {
+      summary.textContent = 'Закрытые карты сохраняются здесь сами. Пока ни одной.';
+    } else {
+      const mean = (list, f) => list.reduce((sum, e) => sum + f(e), 0) / list.length;
+      const timed = history.filter((e) => e.expected);
+      const fit = history.filter((e) => e.openings <= S.OPENING_LIMIT).length;
+      summary.textContent =
+        `${history.length} ${plural(history.length, 'карта', 'карты', 'карт')}, в среднем ${number(mean(history, (e) => e.openings), 2)} открытий на карту` +
+        (timed.length ? ` (ожидалось ${number(mean(timed, (e) => e.expected), 2)})` : '') +
+        `. Не больше 10 открытий: ${fit} из ${history.length}.`;
     }
-  }
-}
 
-function clearSuggestions() {
-  for (let i = 0; i < boardEl.children.length; i++) {
-    boardEl.children[i].classList.remove('suggested');
-  }
-}
-
-function runSolverAndSuggest() {
-  let g = new Grid(rows, cols, totalGold);
-  g.initFromTileData(tileData);
-
-  const infoEl = document.getElementById('info');
-
-  if (g.goldsFound >= totalGold) {
-    infoEl.textContent = "🎉 Все золотые плитки найдены!";
-    clearSuggestions();
-    return;
+    const counts = new Array(S.CELLS).fill(0);
+    for (const entry of history) for (const cell of entry[what]) counts[cell]++;
+    const top = Math.max(1, ...counts);
+    $('heat').innerHTML = counts.map((n, i) => `<span style="--h:${n / top}" title="${place(i)}: ${n}">${n || ''}</span>`).join('');
+    $('h-export').disabled = $('h-clear').disabled = !history.length;
   }
 
-  let solver = new BruteforceProbabilitySolver(g);
-  solver.updatePossibleConfigurations();
+  // --- Toast -------------------------------------------------------------------
 
-  if (solver.possibleConfigurationsRemaining === 0) {
-    clearSuggestions();
-    infoEl.textContent = "⚠️ Невозможная конфигурация! Проверьте введённые данные.";
-    return;
+  let toastTimer = 0;
+  function toast(text, actionName, action) {
+    const node = $('toast');
+    node.textContent = text;
+    if (action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = actionName;
+      button.addEventListener('click', () => { hideToast(); action(); });
+      node.append(button);
+    }
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 8000);
   }
 
-  solver.updateProbabilities();
-  solver.updateRemainingConfigurationsAfterOpenEstimate();
-
-  let nextTile = solver.getNextTileToOpen();
-  showSuggestion(nextTile);
-}
-
-function showSuggestion(nextTile) {
-  clearSuggestions();
-  const infoEl = document.getElementById('info');
-  if (!nextTile) {
-    infoEl.textContent = "ℹ️ Нет доступных подсказок.";
-    return;
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('toast').hidden = true;
   }
-  const idx = nextTile.row * cols + nextTile.col;
-  boardEl.children[idx].classList.add('suggested');
-  infoEl.textContent = `🎯 Рекомендуемая плитка: Строка ${nextTile.row+1}, Колонка ${nextTile.col+1}`;
-}
 
-function resetGame() {
-  initializeTileData();
-  buildBoardUI();
-  panel.classList.add('hidden');
-  currentEdit = null;
-  runSolverAndSuggest();
-}
+  // --- History file ------------------------------------------------------------
 
-runSolverAndSuggest();
+  const FILE_FORMAT = 'snowman-solver-history';
+
+  function exportHistory() {
+    const data = JSON.stringify({ format: FILE_FORMAT, version: 1, rows: S.ROWS, cols: S.COLS, cards: state.history }, null, 1);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    link.download = `snowman-history-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  async function importHistory(file) {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      data = null;
+    }
+    if (!data || data.format !== FILE_FORMAT || !Array.isArray(data.cards)) {
+      toast('Это не файл истории помощника.');
+      return;
+    }
+    const known = new Set(state.history.map((e) => e.id));
+    const added = data.cards.filter((e) => validEntry(e) && !known.has(e.id));
+    const before = state.history.slice();
+    state.history.push(...added);
+    save();
+    render();
+    const n = added.length;
+    if (n) toast(`${plural(n, 'Добавлена', 'Добавлены', 'Добавлено')} ${n} ${plural(n, 'карта', 'карты', 'карт')}.`, 'Отменить', () => restoreHistory(before));
+    else toast('Все карты из файла уже есть в истории.');
+  }
+
+  function restoreHistory(list) {
+    state.history = list;
+    save();
+    render();
+  }
+
+  // --- Wiring ------------------------------------------------------------------
+
+  $('undo').addEventListener('click', undo);
+  $('clear').addEventListener('click', clearCell);
+  $('fresh').addEventListener('click', () => freshCard());
+  $('hint').addEventListener('click', (event) => {
+    const cell = event.target.dataset && event.target.dataset.cell;
+    if (cell) select(Number(cell));
+  });
+
+  $('modes').addEventListener('click', (event) => {
+    const mode = event.target.dataset.mode;
+    if (!mode) return;
+    state.card.mode = mode;
+    remember(S.popcount(position.info.opened));
+    save();
+    render();
+  });
+
+  $('menu').addEventListener('click', () => {
+    const side = $('side');
+    side.hidden = !side.hidden;
+    $('menu').setAttribute('aria-expanded', String(!side.hidden));
+    if (!side.hidden) side.scrollIntoView({ block: 'start' });
+  });
+
+  const goal = $('goal');
+  goal.value = state.settings.goal;
+  goal.addEventListener('change', () => { state.settings.goal = goal.value; think(); });
+
+  const reds = $('reds');
+  reds.value = state.settings.redItems === null ? '' : String(state.settings.redItems);
+  reds.addEventListener('change', () => { state.settings.redItems = reds.value === '' ? null : Number(reds.value); think(); });
+
+  const theme = $('theme');
+  const applyTheme = () => { document.documentElement.dataset.theme = state.settings.theme; };
+  theme.value = state.settings.theme;
+  applyTheme();
+  theme.addEventListener('change', () => { state.settings.theme = theme.value; applyTheme(); save(); });
+
+  $('h-what').addEventListener('change', renderHistory);
+  $('h-export').addEventListener('click', exportHistory);
+  $('h-import').addEventListener('change', (event) => {
+    if (event.target.files[0]) importHistory(event.target.files[0]);
+    event.target.value = '';
+  });
+  $('h-clear').addEventListener('click', () => {
+    const before = state.history.slice();
+    state.history = [];
+    save();
+    render();
+    toast('История очищена.', 'Вернуть', () => restoreHistory(before));
+  });
+
+  // Physical keys, so they work in the Russian layout too.
+  const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  document.addEventListener('keydown', (event) => {
+    if (event.target.closest('select, input, textarea, dialog')) return;
+    if (event.code === 'KeyZ' && !event.altKey) {
+      event.preventDefault();
+      undo();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code);
+    if (digit) {
+      const n = Number(digit[1]);
+      if (n === 0) clearCell();
+      else report(Number(outcomeButtons[n - 1].dataset.code));
+    } else if (event.code === 'Delete' || event.code === 'Backspace') {
+      clearCell();
+    } else if (event.code === 'KeyN') {
+      freshCard();
+    } else if (ARROWS[event.code]) {
+      moveSelection(...ARROWS[event.code]);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+
+  if (window.SnowImport) {
+    window.SnowImport.connect({
+      toast,
+      openButton: $('import-open'),
+      dialog: $('import'),
+      cover: $('drop-cover'),
+      cellHtml: (code) => (code ? FRAME + glyph(S.itemOf(code)) : FRAME_INSET),
+      cellClass: (code) => (code ? `cell open i-${ITEM_CSS[S.itemOf(code)]} b-${BORDER_CSS[S.borderOf(code)]}` : 'cell closed'),
+      accept: (cells) => freshCard(cells),
+    });
+  }
+
+  think();
+})();
 </script>
 </body>
 </html>

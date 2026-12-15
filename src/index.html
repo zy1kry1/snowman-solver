@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!-- Built by scripts/build.js from src/. Edit the files in src/, not this one. -->
+<html lang="ru" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Неофициальный помощник для Лотереи Снеговика в STALZONE: подсказывает, какую клетку открыть.">
+<title>Снеговик: какую клетку открыть</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121b21'/%3E%3Crect x='7' y='7' width='18' height='18' rx='3' fill='%23ff8a30'/%3E%3Crect x='4' y='4' width='24' height='24' rx='5' fill='none' stroke='%238199a5' stroke-width='2' stroke-dasharray='3 3'/%3E%3C/svg%3E">
+<style>/*{{style.css}}*/</style>
+</head>
+<body>
+<div class="pda" id="app">
+  <header class="bar">
+    <div class="seg" role="radiogroup" aria-label="Лотерея" id="modes">
+      <button type="button" role="radio" data-mode="normal" aria-checked="true">Обычная</button>
+      <button type="button" role="radio" data-mode="turbo" aria-checked="false">Турбовик ×10</button>
+    </div>
+    <div class="tools">
+      <button type="button" class="tool" id="undo" title="Отменить (Z)" aria-label="Отменить последнее действие">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -4)"/></svg>
+        <span class="label">Отменить</span>
+      </button>
+      <button type="button" class="tool" id="clear" title="Очистить клетку (0)" aria-label="Очистить выбранную клетку">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 4 6 6-9 9H6l-3-3z"/><path d="m9 9 6 6M11 19h9"/></svg>
+        <span class="label">Очистить</span>
+      </button>
+      <button type="button" class="tool" id="fresh" title="Новая карта (N)" aria-label="Новая карта">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 9v6M9 12h6"/></svg>
+        <span class="label">Новая карта</span>
+      </button>
+      <button type="button" class="tool menu-toggle" id="menu" aria-expanded="false" aria-controls="side" title="Настройки и история" aria-label="Настройки, история и снимок экрана">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <p class="hint" id="hint" aria-live="polite"></p>
+
+  <section class="board-wrap" aria-label="Карта">
+    <div class="cols" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+    <div class="rows" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+    <div class="board" id="board" role="grid" aria-label="Карта, 5 строк и 6 столбцов"></div>
+  </section>
+
+  <section class="outcomes" id="outcomes" aria-label="Что открылось в выбранной клетке"></section>
+
+  <dl class="stats" id="stats" aria-label="Счётчики карты">
+    <div><dt>Кейсы</dt><dd id="s-found"></dd></div>
+    <div><dt id="s-cost-name">Угольки</dt><dd id="s-cost"></dd></div>
+    <div><dt>Ещё угольков</dt><dd id="s-left"></dd></div>
+    <div><dt>В снежинках</dt><dd id="s-flakes"></dd></div>
+  </dl>
+
+  <aside class="side" id="side" hidden aria-label="Настройки и история">
+    <section>
+    <h2>Настройки</h2>
+    <div class="field">
+      <label for="goal">Цель</label>
+      <select id="goal">
+        <option value="mean">Минимум угольков</option>
+        <option value="limit">Не больше 10 открытий</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="reds">Красных предметов на карте</label>
+      <select id="reds">
+        <option value="">Любое число</option>
+        <option>4</option><option>5</option><option>6</option><option>7</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="theme">Тема</label>
+      <select id="theme">
+        <option value="auto">Как в системе</option>
+        <option value="dark">Ночь</option>
+        <option value="light">День</option>
+      </select>
+    </div>
+    <div class="row-buttons">
+      <button type="button" id="import-open">Снимок экрана (бета)</button>
+    </div>
+    <p class="dim">Вставьте снимок экрана через Ctrl+V или перетащите его на страницу. Снимок обрабатывается в браузере и никуда не отправляется.</p>
+    </section>
+
+    <section>
+    <h2>История</h2>
+    <p id="h-summary"></p>
+    <div class="field">
+      <label for="h-what">На тепловой карте</label>
+      <select id="h-what">
+        <option value="cases">Кейсы</option>
+        <option value="reds">Красные предметы</option>
+      </select>
+    </div>
+    <div class="heat" id="heat" role="img" aria-label="Где чаще встречались предметы"></div>
+    <div class="row-buttons">
+      <button type="button" id="h-export">Сохранить в файл</button>
+      <label>Загрузить из файла<input type="file" id="h-import" accept="application/json,.json" class="visually-hidden"></label>
+      <button type="button" id="h-clear">Очистить историю</button>
+    </div>
+    </section>
+
+    <section>
+    <h2>Клавиши</h2>
+    <div class="keys">
+      <kbd>1–9</kbd><span>что открылось: ряд — предмет, столбец — граница</span>
+      <kbd>0</kbd><span>очистить клетку</span>
+      <kbd>Z</kbd><span>отменить</span>
+      <kbd>N</kbd><span>новая карта</span>
+      <kbd>←↑↓→</kbd><span>выбрать другую клетку</span>
+    </div>
+
+    <h2>Как это считает</h2>
+    <p>Граница клетки показывает самый ценный предмет сверху, снизу, слева и справа: кейс, потом красный, потом обычный. Помощник держит в памяти все 27 405 расстановок четырёх кейсов, отбрасывает те, что не подходят к открытым клеткам, и выбирает клетку, после которой в среднем открывать останется меньше всего.</p>
+    <p>Красные предметы шансы кейсов не меняют, но помогают заметить ошибку ввода и попадают в историю.</p>
+    </section>
+  </aside>
+
+  <footer class="foot">
+    <p>Неофициальный фанатский проект, не связан с EXBO. Ничего не отправляет в игру и не читает её данные.</p>
+    <p>Основан на <a href="https://github.com/GloomyFolken/SnowmanSolver">SnowmanSolver</a> от GloomyFolken и версии <a href="https://github.com/witchofthefantom/-Snowman-Solver-Stalcraft-X">witchofthefantom</a>.</p>
+  </footer>
+</div>
+
+<div class="drop-cover" id="drop-cover" hidden>Отпустите снимок, чтобы распознать карту</div>
+<dialog class="import" id="import" aria-labelledby="import-title"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script id="solver-src">/*{{solver.js}}*/</script>
+<script id="book-src">/*{{book.js}}*/</script>
+<script id="worker-src" type="text/plain">/*{{worker.js}}*/</script>
+<script>/*{{import.js}}*/</script>
+<script>/*{{ui.js}}*/</script>
+</body>
+</html>

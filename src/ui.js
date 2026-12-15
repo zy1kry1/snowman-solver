@@ -1,0 +1,613 @@
+// Page logic. The solver lives in solver.js and knows nothing about the page.
+(function () {
+  'use strict';
+
+  const S = window.SnowSolver;
+  const $ = (id) => document.getElementById(id);
+
+  const STORE = 'snowman-solver.v2';
+  const UNDO_LIMIT = 200;
+  // The quick answer may still be replaced by a better one this long after it appears,
+  // and only while the player has not touched anything.
+  const SETTLE_MS = 350;
+  const FLAKES_PER_EMBER = 10;
+  const MODES = {
+    normal: { cost: 1 },
+    turbo: { cost: 10 },
+  };
+
+  // Outcome pad: rows are items, columns are borders, keys 1-9 in reading order.
+  const ROWS = [
+    { item: S.ITEM_COMMON, css: 'common', name: 'обычный', cellName: 'обычный предмет' },
+    { item: S.ITEM_RED, css: 'red', name: 'красный', cellName: 'красный предмет' },
+    { item: S.ITEM_CASE, css: 'case', name: 'кейс', cellName: 'кейс' },
+  ];
+  const COLUMNS = [
+    { border: S.BORDER_OF_NONE, css: 'gray', name: 'серая', cellName: 'серая граница' },
+    { border: S.BORDER_OF_RED, css: 'red', name: 'красная', cellName: 'красная граница' },
+    { border: S.BORDER_OF_CASE, css: 'orange', name: 'оранжевая', cellName: 'оранжевая граница' },
+  ];
+  const ITEM_CSS = [];
+  const ITEM_CELL_NAME = [];
+  for (const row of ROWS) { ITEM_CSS[row.item] = row.css; ITEM_CELL_NAME[row.item] = row.cellName; }
+  const BORDER_CSS = [];
+  const BORDER_CELL_NAME = [];
+  for (const col of COLUMNS) { BORDER_CSS[col.border] = col.css; BORDER_CELL_NAME[col.border] = col.cellName; }
+
+  const CRATE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5 12 4l9 4.5v8L12 21l-9-4.5z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 8.5 12 13l9-4.5M12 13v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m7.5 6.2 9 4.5v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  const FRAME = '<svg class="frame" viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="9"/></svg>';
+  const FRAME_INSET = '<svg class="frame" viewBox="0 0 100 100" aria-hidden="true"><rect x="13" y="13" width="74" height="74" rx="5"/></svg>';
+
+  const glyph = (item) =>
+    item === S.ITEM_CASE ? `<span class="glyph">${CRATE}</span>` : `<span class="glyph-${ITEM_CSS[item]}"></span>`;
+
+  const place = (cell) => `(${Math.floor(cell / S.COLS) + 1},${(cell % S.COLS) + 1})`;
+  const number = (x, digits) => x.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const percent = (p) => (p > 0 && p < 0.01 ? 'меньше 1%' : `${Math.round(p * 100)}%`);
+
+  /** Russian plural: plural(5, 'карта', 'карты', 'карт'). */
+  function plural(n, one, few, many) {
+    const d = Math.abs(n) % 100;
+    if (d > 10 && d < 20) return many;
+    if (d % 10 === 1) return one;
+    if (d % 10 >= 2 && d % 10 <= 4) return few;
+    return many;
+  }
+
+  // --- State -------------------------------------------------------------------
+
+  const makeId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function newCard(mode) {
+    return { id: makeId(), mode, cells: new Array(S.CELLS).fill(0), started: new Date().toISOString(), expected: null, closedAt: null };
+  }
+
+  function load() {
+    const clean = { card: newCard('normal'), undo: [], history: [], settings: { goal: 'mean', theme: 'auto', redItems: null } };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE));
+      if (!saved || !validCells(saved.card && saved.card.cells)) return clean;
+      return {
+        card: { ...clean.card, ...saved.card },
+        undo: Array.isArray(saved.undo) ? saved.undo.filter((c) => validCells(c.cells)) : [],
+        history: Array.isArray(saved.history) ? saved.history.filter(validEntry) : [],
+        settings: { ...clean.settings, ...saved.settings },
+      };
+    } catch {
+      return clean;
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(state));
+    } catch {
+      // Private mode or a full store: the page still works, it just forgets on reload.
+    }
+  }
+
+  const validCells = (cells) =>
+    Array.isArray(cells) && cells.length === S.CELLS && cells.every((c) => Number.isInteger(c) && c >= 0 && c <= S.CODES);
+  const validList = (list) => Array.isArray(list) && list.every((c) => Number.isInteger(c) && c >= 0 && c < S.CELLS);
+  const validEntry = (e) =>
+    e && typeof e.id === 'string' && MODES[e.mode] && Number.isInteger(e.openings) && e.openings >= S.CASES && e.openings <= S.CELLS && validList(e.cases) && validList(e.reds);
+
+  const state = load();
+  const books = {};
+  const bookFor = (goal) => (books[goal] = books[goal] || S.decodeBook(window.SnowBook[goal]()));
+
+  // What the current card looks like to the solver. Rebuilt by think().
+  let position = null;
+  let best = null; // numbers for the recommended cell
+  let better = null; // found after the highlight settled
+  let recommended = -1;
+  let selected = -1;
+  let touched = false;
+  let shownAt = 0;
+  let suspects = [];
+  let request = 0;
+
+  // --- Background search -------------------------------------------------------
+
+  let worker = null;
+  try {
+    const source = ['solver-src', 'book-src', 'worker-src'].map((id) => $(id).textContent).join('\n;\n');
+    worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+    worker.onmessage = (event) => {
+      const { id, best: found } = event.data;
+      if (id !== request) return;
+      if (found.cell === recommended) {
+        best = found;
+        better = null;
+      } else if (!touched && performance.now() - shownAt < SETTLE_MS) {
+        if (selected === recommended) selected = found.cell;
+        recommended = found.cell;
+        best = found;
+      } else {
+        better = found;
+      }
+      render();
+    };
+    worker.onerror = () => { worker = null; };
+  } catch {
+    worker = null; // The quick answer is still good: about 0.06 embers worse on average.
+  }
+
+  // --- Thinking ----------------------------------------------------------------
+
+  /** Rebuild everything that depends on the cells. Call after every change of the card. */
+  function think() {
+    const { card, settings } = state;
+    request++;
+    better = null;
+    suspects = [];
+    position = S.analyze(card.cells, settings.redItems);
+    const openings = S.popcount(position.info.opened);
+
+    if (position.status === 'open') {
+      const search = S.startSearch(position, settings.goal, openings, bookFor(settings.goal));
+      best = search.best;
+      recommended = best.cell;
+      selected = recommended;
+      touched = false;
+      shownAt = performance.now();
+      if (openings === 0) card.expected = best.mean;
+      if (!search.done) {
+        if (worker) worker.postMessage({ id: request, cells: card.cells, goal: settings.goal, spent: openings, redItems: settings.redItems });
+        else while (search.step() && performance.now() - shownAt < 60) best = search.best;
+        recommended = best.cell;
+        selected = recommended;
+      }
+    } else {
+      best = null;
+      recommended = -1;
+      if (position.status === 'conflict') {
+        suspects = S.findSuspects(card.cells, settings.redItems).filter((s) => s.share >= 0.5).slice(0, 4);
+        if (suspects.length && !suspects.some((s) => s.cell === selected)) selected = suspects[0].cell;
+      }
+    }
+    remember(openings);
+    save();
+    render();
+  }
+
+  /** Keep the history entry of this card in step with its cells. */
+  function remember(openings) {
+    const { card, history } = state;
+    const at = history.findIndex((e) => e.id === card.id);
+    if (position.status !== 'done') {
+      card.closedAt = null;
+      if (at >= 0) history.splice(at, 1);
+      return;
+    }
+    // Cells added after the 4th case are records for the history, not embers.
+    if (card.closedAt === null) card.closedAt = openings;
+    const entry = {
+      id: card.id,
+      mode: card.mode,
+      date: card.started,
+      openings: card.closedAt,
+      expected: card.expected,
+      cases: cellsWith(S.ITEM_CASE),
+      reds: cellsWith(S.ITEM_RED),
+    };
+    if (at >= 0) history[at] = entry;
+    else history.push(entry);
+  }
+
+  function cellsWith(item) {
+    const list = [];
+    state.card.cells.forEach((code, i) => { if (code && S.itemOf(code) === item) list.push(i); });
+    return list;
+  }
+
+  // --- Actions -----------------------------------------------------------------
+
+  function pushUndo() {
+    state.undo.push(JSON.parse(JSON.stringify(state.card)));
+    if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+  }
+
+  function report(code) {
+    if (selected < 0 || state.card.cells[selected] === code) return;
+    pushUndo();
+    state.card.cells[selected] = code;
+    think();
+  }
+
+  function clearCell() {
+    if (selected < 0 || !state.card.cells[selected]) return;
+    const cell = selected;
+    pushUndo();
+    state.card.cells[cell] = 0;
+    think();
+    select(cell);
+  }
+
+  function undo() {
+    if (!state.undo.length) return;
+    state.card = state.undo.pop();
+    hideToast();
+    think();
+  }
+
+  function freshCard(cells) {
+    const started = state.card.cells.some(Boolean);
+    const unfinished = started && position.status !== 'done';
+    if (started) pushUndo();
+    state.card = newCard(state.card.mode);
+    if (cells) state.card.cells = cells;
+    think();
+    if (unfinished) toast('Прежняя карта не закрыта и не попала в историю.', 'Вернуть её', undo);
+  }
+
+  function select(cell) {
+    selected = cell;
+    touched = true;
+    render();
+  }
+
+  function moveSelection(dRow, dCol) {
+    const from = selected < 0 ? 0 : selected;
+    const row = (Math.floor(from / S.COLS) + dRow + S.ROWS) % S.ROWS;
+    const col = ((from % S.COLS) + dCol + S.COLS) % S.COLS;
+    select(row * S.COLS + col);
+    board.children[selected].focus({ preventScroll: true });
+  }
+
+  // --- Rendering ---------------------------------------------------------------
+
+  const board = $('board');
+  for (let i = 0; i < S.CELLS; i++) {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.setAttribute('role', 'gridcell');
+    cell.addEventListener('click', () => select(i));
+    board.append(cell);
+  }
+
+  const pad = $('outcomes');
+  const caption = (className, text) => {
+    const node = document.createElement('span');
+    node.className = className;
+    node.textContent = text;
+    node.setAttribute('aria-hidden', 'true'); // the buttons carry full names
+    pad.append(node);
+  };
+  caption('pad-col', 'граница:');
+  for (const col of COLUMNS) caption('pad-col', col.name);
+  ROWS.forEach((row, r) => {
+    caption('pad-row', row.name);
+    COLUMNS.forEach((col, c) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'outcome';
+      button.dataset.code = S.codeOf(row.item, col.border);
+      button.setAttribute('aria-label', `${row.cellName}, ${col.cellName}`);
+      button.innerHTML = `<span class="mini i-${row.css} b-${col.css}">${FRAME}${glyph(row.item)}</span><span class="key" aria-hidden="true">${r * COLUMNS.length + c + 1}</span>`;
+      button.addEventListener('click', () => report(Number(button.dataset.code)));
+      pad.append(button);
+    });
+  });
+  const outcomeButtons = [...pad.querySelectorAll('.outcome')];
+
+  function renderCell(i) {
+    const node = board.children[i];
+    const code = state.card.cells[i];
+    const chance = position.caseChance[i];
+    const open = position.status === 'open';
+    const classes = ['cell'];
+    let html;
+    let label = `Строка ${Math.floor(i / S.COLS) + 1}, столбец ${(i % S.COLS) + 1}: `;
+    if (code) {
+      const item = S.itemOf(code);
+      const border = S.borderOf(code);
+      classes.push('open', `i-${ITEM_CSS[item]}`, `b-${BORDER_CSS[border]}`);
+      html = FRAME + glyph(item);
+      label += `${ITEM_CELL_NAME[item]}, ${BORDER_CELL_NAME[border]}`;
+    } else {
+      classes.push('closed');
+      if (!open) {
+        html = FRAME_INSET;
+        label += 'закрыта';
+      } else if (chance === 1) {
+        classes.push('certain');
+        html = `${FRAME_INSET}<span class="pct">кейс</span>`;
+        label += 'закрыта, здесь точно кейс';
+      } else if (chance === 0) {
+        classes.push('impossible');
+        html = `${FRAME_INSET}<span class="pct">0</span>`;
+        label += 'закрыта, кейса нет';
+      } else {
+        const shown = chance < 0.01 ? '&lt;1' : Math.round(chance * 100);
+        html = `${FRAME_INSET}<span class="pct">${shown}<small>%</small></span><span class="meter"><i></i></span>`;
+        label += `закрыта, шанс кейса ${percent(chance)}`;
+      }
+      if (i === recommended) {
+        classes.push('rec');
+        label += ', рекомендуется открыть';
+      }
+    }
+    if (i === selected) classes.push('sel');
+    const suspect = suspects.some((s) => s.cell === i);
+    if (suspect) {
+      classes.push('suspect');
+      label += ', возможно введено неверно';
+    }
+    const wasRec = node.classList.contains('rec');
+    const className = classes.join(' ');
+    if (node.dataset.html !== html) {
+      node.innerHTML = html;
+      node.dataset.html = html;
+    }
+    if (node.dataset.base !== className) {
+      node.className = className;
+      node.dataset.base = className;
+      if (!wasRec && i === recommended) node.classList.add('ignite');
+    }
+    node.style.setProperty('--p', chance);
+    node.setAttribute('aria-label', label);
+    node.setAttribute('aria-selected', String(i === selected));
+    node.tabIndex = i === selected || (selected < 0 && i === 0) ? 0 : -1;
+  }
+
+  /** Which outcomes of the selected cell fit the rest of the card. */
+  function possibleOutcomes() {
+    if (selected < 0) return () => true;
+    const cells = state.card.cells.slice();
+    cells[selected] = 0;
+    const view = S.matching(S.readCells(cells));
+    if (view.n === 0) return () => true;
+    const { count, cCase, cGlow, cBoth } = S.internals;
+    count(view.masks, view.glows, 0, view.n, 1 << selected);
+    const both = cBoth[selected];
+    const seen = [view.n - cCase[selected] - cGlow[selected] + both, cGlow[selected] - both, cCase[selected] - both, both];
+    return (code) => seen[(S.itemOf(code) === S.ITEM_CASE ? 2 : 0) + (S.borderOf(code) === S.BORDER_OF_CASE ? 1 : 0)] > 0;
+  }
+
+  function hintText() {
+    const { cells, mode } = state.card;
+    const cost = MODES[mode].cost;
+    if (position.status === 'done') {
+      const n = state.card.closedAt;
+      const extra = n < S.CELLS ? ' Можно отметить и остальные клетки, они пойдут только в историю.' : '';
+      return ['done', `<span>Карта закрыта: <b>${n} ${plural(n, 'открытие', 'открытия', 'открытий')}</b>, ${n * cost} ${plural(n * cost, 'уголёк', 'уголька', 'угольков')}.${extra}</span>`];
+    }
+    if (position.status === 'conflict') {
+      const list = suspects.map((s) => place(s.cell)).join(', ');
+      return ['warn', `<span>Такой карты не бывает. ${list ? `Проверьте ${suspects.length > 1 ? 'клетки' : 'клетку'} <b>${list}</b>` : 'Проверьте открытые клетки'} или отмените последний ввод.</span>`];
+    }
+    if (selected !== recommended && selected >= 0) {
+      const back = `Совет: ${place(recommended)}.`;
+      if (cells[selected]) return ['plain', `<span>Выбрана открытая клетка ${place(selected)}: нажмите, что в ней на самом деле. ${back}</span>`];
+      const chance = position.caseChance[selected];
+      const cut = S.cutShare(position, selected);
+      const what = chance === 0 && cut === 0 ? 'кейса нет, и она ничего не подскажет' : `шанс кейса ${percent(chance)}, отсекает ${percent(cut)} вариантов`;
+      return ['plain', `<span>Выбрана ${place(selected)}: ${what}. ${back}</span>`];
+    }
+    if (position.caseChance[recommended] === 1) {
+      return ['rec', `<span>Откройте <span class="warm">${place(recommended)}</span>: там точно кейс.</span>`];
+    }
+    const chance = percent(position.caseChance[recommended]);
+    const cut = percent(S.cutShare(position, recommended));
+    const more = better ? ` <button type="button" class="better" data-cell="${better.cell}">Чуть лучше ${place(better.cell)}</button>` : '';
+    return ['rec', `<span>Откройте <span class="warm">${place(recommended)}</span>: шанс кейса ${chance}, отсекает ${cut} вариантов.${more}</span>`];
+  }
+
+  function render() {
+    for (let i = 0; i < S.CELLS; i++) renderCell(i);
+
+    const possible = possibleOutcomes();
+    for (const button of outcomeButtons) {
+      const code = Number(button.dataset.code);
+      button.classList.toggle('unlikely', !possible(code));
+      button.disabled = selected < 0;
+    }
+
+    const [tone, html] = hintText();
+    const hint = $('hint');
+    if (hint.innerHTML !== html) hint.innerHTML = html;
+    hint.dataset.tone = tone;
+
+    const { card } = state;
+    const cost = MODES[card.mode].cost;
+    const openings = card.closedAt !== null ? card.closedAt : S.popcount(position.info.opened);
+    $('s-found').textContent = `${position.found} из ${S.CASES}`;
+    $('s-found').classList.toggle('warm', position.found > 0);
+    $('s-cost').textContent = number(openings * cost, 0);
+    $('s-left').textContent = best ? `≈ ${number(best.mean * cost, cost > 1 ? 0 : 1)}` : position.status === 'done' ? '0' : '?';
+    $('s-flakes').textContent = number(openings * cost * FLAKES_PER_EMBER, 0);
+
+    $('undo').disabled = state.undo.length === 0;
+    $('clear').disabled = selected < 0 || !card.cells[selected];
+    for (const button of $('modes').children) button.setAttribute('aria-checked', String(button.dataset.mode === card.mode));
+    renderHistory();
+  }
+
+  let historyDrawn = '';
+  function renderHistory() {
+    const { history } = state;
+    const what = $('h-what').value;
+    const key = JSON.stringify([history, what]);
+    if (key === historyDrawn) return;
+    historyDrawn = key;
+
+    const summary = $('h-summary');
+    if (!history.length) {
+      summary.textContent = 'Закрытые карты сохраняются здесь сами. Пока ни одной.';
+    } else {
+      const mean = (list, f) => list.reduce((sum, e) => sum + f(e), 0) / list.length;
+      const timed = history.filter((e) => e.expected);
+      const fit = history.filter((e) => e.openings <= S.OPENING_LIMIT).length;
+      summary.textContent =
+        `${history.length} ${plural(history.length, 'карта', 'карты', 'карт')}, в среднем ${number(mean(history, (e) => e.openings), 2)} открытий на карту` +
+        (timed.length ? ` (ожидалось ${number(mean(timed, (e) => e.expected), 2)})` : '') +
+        `. Не больше 10 открытий: ${fit} из ${history.length}.`;
+    }
+
+    const counts = new Array(S.CELLS).fill(0);
+    for (const entry of history) for (const cell of entry[what]) counts[cell]++;
+    const top = Math.max(1, ...counts);
+    $('heat').innerHTML = counts.map((n, i) => `<span style="--h:${n / top}" title="${place(i)}: ${n}">${n || ''}</span>`).join('');
+    $('h-export').disabled = $('h-clear').disabled = !history.length;
+  }
+
+  // --- Toast -------------------------------------------------------------------
+
+  let toastTimer = 0;
+  function toast(text, actionName, action) {
+    const node = $('toast');
+    node.textContent = text;
+    if (action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = actionName;
+      button.addEventListener('click', () => { hideToast(); action(); });
+      node.append(button);
+    }
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 8000);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('toast').hidden = true;
+  }
+
+  // --- History file ------------------------------------------------------------
+
+  const FILE_FORMAT = 'snowman-solver-history';
+
+  function exportHistory() {
+    const data = JSON.stringify({ format: FILE_FORMAT, version: 1, rows: S.ROWS, cols: S.COLS, cards: state.history }, null, 1);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    link.download = `snowman-history-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  async function importHistory(file) {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      data = null;
+    }
+    if (!data || data.format !== FILE_FORMAT || !Array.isArray(data.cards)) {
+      toast('Это не файл истории помощника.');
+      return;
+    }
+    const known = new Set(state.history.map((e) => e.id));
+    const added = data.cards.filter((e) => validEntry(e) && !known.has(e.id));
+    const before = state.history.slice();
+    state.history.push(...added);
+    save();
+    render();
+    const n = added.length;
+    if (n) toast(`${plural(n, 'Добавлена', 'Добавлены', 'Добавлено')} ${n} ${plural(n, 'карта', 'карты', 'карт')}.`, 'Отменить', () => restoreHistory(before));
+    else toast('Все карты из файла уже есть в истории.');
+  }
+
+  function restoreHistory(list) {
+    state.history = list;
+    save();
+    render();
+  }
+
+  // --- Wiring ------------------------------------------------------------------
+
+  $('undo').addEventListener('click', undo);
+  $('clear').addEventListener('click', clearCell);
+  $('fresh').addEventListener('click', () => freshCard());
+  $('hint').addEventListener('click', (event) => {
+    const cell = event.target.dataset && event.target.dataset.cell;
+    if (cell) select(Number(cell));
+  });
+
+  $('modes').addEventListener('click', (event) => {
+    const mode = event.target.dataset.mode;
+    if (!mode) return;
+    state.card.mode = mode;
+    remember(S.popcount(position.info.opened));
+    save();
+    render();
+  });
+
+  $('menu').addEventListener('click', () => {
+    const side = $('side');
+    side.hidden = !side.hidden;
+    $('menu').setAttribute('aria-expanded', String(!side.hidden));
+    if (!side.hidden) side.scrollIntoView({ block: 'start' });
+  });
+
+  const goal = $('goal');
+  goal.value = state.settings.goal;
+  goal.addEventListener('change', () => { state.settings.goal = goal.value; think(); });
+
+  const reds = $('reds');
+  reds.value = state.settings.redItems === null ? '' : String(state.settings.redItems);
+  reds.addEventListener('change', () => { state.settings.redItems = reds.value === '' ? null : Number(reds.value); think(); });
+
+  const theme = $('theme');
+  const applyTheme = () => { document.documentElement.dataset.theme = state.settings.theme; };
+  theme.value = state.settings.theme;
+  applyTheme();
+  theme.addEventListener('change', () => { state.settings.theme = theme.value; applyTheme(); save(); });
+
+  $('h-what').addEventListener('change', renderHistory);
+  $('h-export').addEventListener('click', exportHistory);
+  $('h-import').addEventListener('change', (event) => {
+    if (event.target.files[0]) importHistory(event.target.files[0]);
+    event.target.value = '';
+  });
+  $('h-clear').addEventListener('click', () => {
+    const before = state.history.slice();
+    state.history = [];
+    save();
+    render();
+    toast('История очищена.', 'Вернуть', () => restoreHistory(before));
+  });
+
+  // Physical keys, so they work in the Russian layout too.
+  const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  document.addEventListener('keydown', (event) => {
+    if (event.target.closest('select, input, textarea, dialog')) return;
+    if (event.code === 'KeyZ' && !event.altKey) {
+      event.preventDefault();
+      undo();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code);
+    if (digit) {
+      const n = Number(digit[1]);
+      if (n === 0) clearCell();
+      else report(Number(outcomeButtons[n - 1].dataset.code));
+    } else if (event.code === 'Delete' || event.code === 'Backspace') {
+      clearCell();
+    } else if (event.code === 'KeyN') {
+      freshCard();
+    } else if (ARROWS[event.code]) {
+      moveSelection(...ARROWS[event.code]);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+
+  if (window.SnowImport) {
+    window.SnowImport.connect({
+      toast,
+      openButton: $('import-open'),
+      dialog: $('import'),
+      cover: $('drop-cover'),
+      cellHtml: (code) => (code ? FRAME + glyph(S.itemOf(code)) : FRAME_INSET),
+      cellClass: (code) => (code ? `cell open i-${ITEM_CSS[S.itemOf(code)]} b-${BORDER_CSS[S.borderOf(code)]}` : 'cell closed'),
+      accept: (cells) => freshCard(cells),
+    });
+  }
+
+  think();
+})();
